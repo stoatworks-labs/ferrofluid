@@ -191,7 +191,7 @@ step "Checks (this Mac's GPU, 1280x720 and 320x180)"
 # at both rasters itself, except hysteresis, spread and extremes, which run at
 # 320x180 only: the pool is in metres and they measure the pool, not the
 # picture (AGENTS.md says so check by check).
-CHECKS="fft dispersion onset wavelength hexagons hysteresis spread fit mirror fresnel audio resize state extremes spikes blend coilspikes"
+CHECKS="fft dispersion onset wavelength hexagons hysteresis spread fit mirror fresnel audio resize state extremes spikes blend coilspikes repeats clock diag"
 for check in $CHECKS coil beat names cues calibration; do
 	if out=$( "$FETEST" --$check 2>&1 ); then
 		printf '   ok   fetest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
@@ -291,6 +291,31 @@ done
 rm -f "$raw" "$cues" "$out"
 
 #---------------------------------------------------------------------------
+step "Repeats"
+#---------------------------------------------------------------------------
+# Resolume draws each instant two or three times (its preview, its output and
+# its thumbnails) at the same host time. The pool, the coil's current and the
+# audio follower are integrated over time, so a film drawn three times a frame
+# must be the film drawn once, byte for byte: on the defaults, and with the
+# harness's music firing Onset (until 2026-11-29 the follower snapped on every
+# repeat, and the music runs differed).
+once=$( mktemp ); thrice=$( mktemp )
+for flavour in "" "--over"; do
+	label=${flavour:-source}
+	for music in no yes; do
+		args=( --film 90 --size 96x54 )
+		[[ -n "$flavour" ]] && args+=( "$flavour" )
+		[[ "$music" == yes ]] && args+=( --kicks --set "Fire On=Onset" --set "Gain=0.4" )
+		"$FETEST" "${args[@]}" > "$once" 2>/dev/null || fail "$label: --film ${args[*]} failed"
+		"$FETEST" "${args[@]}" --repeat 3 > "$thrice" 2>/dev/null || fail "$label: --film ${args[*]} --repeat 3 failed"
+		what=$( [[ "$music" == yes ]] && echo "Onset on the music" || echo "the defaults" )
+		cmp -s "$once" "$thrice" || fail "$label, $what: 90 frames drawn three times each differ from the same frames drawn once"
+		echo "ok   $label, $what: 90 frames drawn three times each are the 90 drawn once, byte for byte ($( wc -c < "$once" | tr -d ' ' ) bytes)"
+	done
+done
+rm -f "$once" "$thrice"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -312,6 +337,23 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# The XML compiled into both plugins (presets/arena/**.xml) must be what
+# presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
+
 
 #---------------------------------------------------------------------------
 step "Cost"

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Onset Stabs" uniqueId="FE01" className="SW Ferrofluid">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <VideoSource storage="0" name="VideoSource" type="GeneratorVideoSource">
+    <RenderPass name="SW Ferrofluid" type="FFGLGenerator" uniqueTypeId="FE01" uniqueId="7102107806142" baseType="Generator">
+      <Params name="Params">
+        <ParamChoice name="Fire On" T="FLOAT" default="1" value="5" storeChoices="0"/>
+        <ParamChoice name="Band" T="FLOAT" default="0" value="3" storeChoices="0"/>
+        <ParamRange name="Gain" T="DOUBLE" default="0.13333334028720856" value="0.2333">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Bias" T="DOUBLE" default="0.653333306312561" value="0.6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Coil Lag" T="DOUBLE" default="0.6467426419258118" value="0.4037">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Pulse" T="DOUBLE" default="0.5880456566810608" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Magnet" T="FLOAT" default="1" value="1" storeChoices="0"/>
+        <ParamRange name="Coil Size" T="DOUBLE" default="0.75" value="0.6462">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Coil Spread" T="DOUBLE" default="0.8613530993461609" value="0.8613530993461609">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Fluid" T="FLOAT" default="0" value="2" storeChoices="0"/>
+        <ParamRange name="Viscosity" T="DOUBLE" default="0.2313782125711441" value="0.1157">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Noise" T="DOUBLE" default="0.6000000238418579" value="0.6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Field Width" T="DOUBLE" default="0.5372435450553894" value="0.5372435450553894">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Tilt" T="DOUBLE" default="0.5833333134651184" value="0.5833333134651184">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Exposure" T="DOUBLE" default="0.5" value="0.5625">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Lights" T="FLOAT" default="6" value="2" storeChoices="0"/>
+        <ParamChoice name="Backdrop" T="FLOAT" default="1" value="1" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="FE01"/>
+    </RenderPass>
+  </VideoSource>
+</Preset>

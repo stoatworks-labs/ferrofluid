@@ -288,6 +288,206 @@ int runCues( const Perturb& perturb )
 #include "spikes.inc"
 
 //===========================================================================
+// --repeats: an instant drawn three times is the instant drawn once.
+//===========================================================================
+int runRepeats( const Perturb& perturb )
+{
+	std::printf( "\n=== repeats: every frame drawn three times at its host time (Resolume's preview, output and thumbnails) is, float for "
+	             "float, the frame drawn once: the pool, the coil and the audio follower step per frame, not per draw; both plugins\n" );
+	struct Case
+	{
+		const char* what;
+		bool over;
+		bool music;
+		double jitter;
+		std::function< void( Rig& ) > set;
+	};
+	const Case cases[] = {
+		{ "the defaults (Beat at 120 BPM, Noise on)", false, false, 0.0, []( Rig& ) {} },
+		{ "the defaults, each repeat 0.1 ms after the one before", false, false, 1e-4, []( Rig& ) {} },
+		{ "Fire On Onset on the harness's music", false, true, 0.0,
+		  []( Rig& r ) {
+			  r.Set( PT_FIRE_ON, static_cast< float >( FireOn::Onset ) );
+			  r.Set( PT_GAIN, ParamFromCurrent( 0.5 ) );
+		  } },
+		{ "the coil on Band Low of the music, Fire On Off", false, true, 0.0,
+		  []( Rig& r ) {
+			  r.Set( PT_FIRE_ON, static_cast< float >( FireOn::Off ) );
+			  r.Set( PT_BAND, static_cast< float >( Band::Low ) );
+			  r.Set( PT_GAIN, ParamFromCurrent( 0.6 ) );
+			  r.Set( PT_BIAS, ParamFromCurrent( 0.7 ) );
+		  } },
+		{ "the defaults, each repeat 0.1 ms after the one before", true, false, 1e-4, []( Rig& ) {} },
+		{ "Fire On Onset on the harness's music", true, true, 0.0,
+		  []( Rig& r ) {
+			  r.Set( PT_FIRE_ON, static_cast< float >( FireOn::Onset ) );
+			  r.Set( PT_GAIN, ParamFromCurrent( 0.5 ) );
+		  } },
+	};
+	constexpr int kFrames = 120;
+	for( const Case& c : cases )
+	{
+		Rig once( c.over ), thrice( c.over );
+		thrice.repeats      = 3;
+		thrice.repeatJitter = c.jitter;
+		for( Rig* r : { &once, &thrice } )
+		{
+			r->bpm = 120.0;
+			if( !r->Init( 160, 90 ) )
+				return 1;
+			r->plugin.SetHooksForTest( perturb.hooks );
+			r->plugin.SetRepeatGuardForTest( !perturb.noRepeatGuard );
+			c.set( *r );
+			if( c.music )
+				r->beforeFrame = [ r ]( int f ) { feedKicks( r->plugin, f ); };
+		}
+		int framesDiffer   = 0;
+		size_t floatsDiffer = 0;
+		double current      = 0.0, fluid = 0.0;
+		for( int f = 0; f < kFrames; ++f )
+		{
+			if( !once.Render( 1 ) || !thrice.Render( 1 ) )
+				return 1;
+			const Floats a = once.Output(), b = thrice.Output();
+			size_t d       = 0;
+			for( size_t i = 0; i < a.size() && i < b.size(); ++i )
+				d += a[ i ] != b[ i ];
+			floatsDiffer += d;
+			framesDiffer += d > 0;
+			current = std::max( current, std::fabs( once.plugin.DriveState().Current( 0 ) - thrice.plugin.DriveState().Current( 0 ) ) );
+			fluid   = std::max( fluid, std::fabs( once.plugin.FluidTime() - thrice.plugin.FluidTime() ) );
+		}
+		const unsigned long long pulsesA = once.plugin.DriveState().Fired(), pulsesB = thrice.plugin.DriveState().Fired();
+		Check( framesDiffer == 0 && current == 0.0 && fluid == 0.0 && pulsesA == pulsesB,
+		       fmt( "%s, %s: %d of %d frames differ (%zu floats), the coil's current by %.3g Ic, the fluid's clock by %.3g s; %llu pulses "
+		            "against %llu; %llu draws re-showed their frame",
+		            c.over ? "SW Ferro Over" : "SW Ferrofluid", c.what, framesDiffer, kFrames, floatsDiffer, current, fluid, pulsesB, pulsesA,
+		            thrice.plugin.RepeatsForTest() ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --clock: milliseconds read as milliseconds, and no step across the switch.
+//===========================================================================
+int runClock( const Perturb& )
+{
+	std::printf( "\n=== clock: SetTime in milliseconds (as Resolume sends it, from ~499 million) is read as milliseconds within a few frames, "
+	             "and seconds as seconds, drawn once or three times a frame; the frame that hands over from the wall clock to the host's "
+	             "steps the pool by no more than a frame\n" );
+	for( bool millis : { true, false } )
+		for( int repeats : { 1, 3 } )
+		{
+			Rig rig;
+			rig.millis      = millis;
+			rig.vote        = !millis;
+			rig.clockOffset = millis ? 4.99e8 : 1000.0;
+			rig.repeats     = repeats;
+			rig.bpm         = 120.0;
+			if( !rig.Init( 64, 36 ) )
+				return 1;
+			//The pool past onset and growing, so a step across the clocks
+			//would be a leap in the spikes.
+			rig.Set( PT_MAGNET, static_cast< float >( Magnet::Uniform ) );
+			rig.Set( PT_BIAS, ParamFromCurrent( 1.05 ) );
+			int settledAt     = -1;
+			double switchStep = -1.0, worstAfter = 0.0, worstBefore = 0.0;
+			for( int f = 0; f < 24; ++f )
+			{
+				//Paced like a host: a frame every 60th of a second of wall time,
+				//so the vote sees a host clock running at the wall's rate.
+				const auto start     = std::chrono::steady_clock::now();
+				const double before  = rig.plugin.FluidTime();
+				const bool unsettled = rig.plugin.ClockScale() == 0.0;
+				if( !rig.Render( 1 ) )
+					return 1;
+				const double step = rig.plugin.FluidTime() - before;
+				if( unsettled && rig.plugin.ClockScale() != 0.0 )
+				{
+					settledAt  = f;
+					switchStep = step;
+				}
+				else if( rig.plugin.ClockScale() != 0.0 )
+					worstAfter = std::max( worstAfter, step );
+				else
+					worstBefore = std::max( worstBefore, step );
+				std::this_thread::sleep_until( start + std::chrono::microseconds( 16667 ) );
+			}
+			const double want = millis ? 0.001 : 1.0;
+			Check( rig.plugin.ClockScale() == want && settledAt >= 0 && settledAt <= 8 && switchStep <= 1.0 / 60.0 + 1e-9
+			           && worstAfter <= 1.0 / 60.0 + 1e-9,
+			       fmt( "%s, drawn %d time%s a frame: settled on %g at frame %d; the pool stepped %.4f s on the switch, at most %.4f s a frame "
+			            "after it (a frame is %.4f) and %.4f before it, on the wall clock",
+			            millis ? "milliseconds" : "seconds", repeats, repeats == 1 ? "" : "s", rig.plugin.ClockScale(), settledAt, switchStep,
+			            worstAfter, 1.0 / 60.0, worstBefore ) );
+		}
+	return Verdict();
+}
+
+//===========================================================================
+// --diag: the constructor is quick and silent; InitGL makes the log folder.
+//===========================================================================
+int runDiag( const Perturb& )
+{
+	std::printf( "\n=== diag: the first constructor takes microseconds and touches no disk; InitGL makes the log folder with mkdir(2), "
+	             "every missing component and a quote in its path included, and logs to it\n" );
+	const char* tmp      = std::getenv( "TMPDIR" );
+	std::string pattern  = std::string( tmp != nullptr && *tmp != '\0' ? tmp : "/tmp" );
+	if( pattern.back() != '/' )
+		pattern += '/';
+	pattern += "fetest-diag-XXXXXX";
+	std::vector< char > base( pattern.begin(), pattern.end() );
+	base.push_back( '\0' );
+	if( mkdtemp( base.data() ) == nullptr )
+	{
+		std::fprintf( stderr, "mkdtemp failed\n" );
+		return 1;
+	}
+	const std::string root = base.data();
+	//A quote in $HOME is what broke the shell's `mkdir -p '...'`.
+	const std::string dir = root + "/O'Brien's \"show\"/Library/Logs/ferrofluid";
+	setenv( "FERROFLUID_LOG_DIR", dir.c_str(), 1 );
+	auto exists = []( const std::string& path ) {
+		struct stat st {};
+		return ::stat( path.c_str(), &st ) == 0;
+	};
+
+	const auto start = std::chrono::steady_clock::now();
+	auto* plugin     = new FerrofluidPlugin( false );
+	const double us  = std::chrono::duration< double, std::micro >( std::chrono::steady_clock::now() - start ).count();
+	const bool early = exists( root + "/O'Brien's \"show\"" );
+	Check( us < 1000.0 && !early, fmt( "the first constructor in the process took %.1f us (bound 1 ms) and %s", us,
+	                                    early ? "MADE THE LOG FOLDER" : "made nothing on disk" ) );
+
+	FFGLViewportStruct viewport = {};
+	viewport.width              = 64;
+	viewport.height             = 36;
+	const bool init             = plugin->InitGL( &viewport ) == FF_SUCCESS;
+	bool logged                 = false;
+	std::string file;
+	std::error_code error;
+	if( exists( dir ) )
+		for( const auto& entry : std::filesystem::directory_iterator( dir, error ) )
+		{
+			std::ifstream in( entry.path() );
+			std::stringstream text;
+			text << in.rdbuf();
+			if( text.str().find( "initialised" ) != std::string::npos )
+			{
+				logged = true;
+				file   = entry.path().filename().string();
+			}
+		}
+	Check( init && exists( dir ) && logged, fmt( "InitGL %s; the folder %s; %s", init ? "succeeded" : "FAILED", exists( dir ) ? "exists" : "WAS NOT MADE",
+	                                            logged ? ( file + " has the 'initialised' line" ).c_str() : "nothing was logged" ) );
+	plugin->DeInitGL();
+	delete plugin;
+	unsetenv( "FERROFLUID_LOG_DIR" );
+	std::filesystem::remove_all( root, error );
+	return Verdict();
+}
+
+//===========================================================================
 // The registry.
 //===========================================================================
 struct CheckEntry
@@ -322,6 +522,9 @@ const std::vector< CheckEntry >& checks()
 		{ "calibration", runCalibration, true },
 		{ "names", runNames, true },
 		{ "cues", runCues, true },
+		{ "repeats", runRepeats, false },
+		{ "clock", runClock, false },
+		{ "diag", runDiag, false },
 	};
 	return list;
 }
@@ -374,6 +577,7 @@ int runNegative( bool offlineOnly = false )
 	add( "blend", runBlend, "every spike placed fully grown", []( Perturb& p ) { p.hooks = kHookFullGrown; } );
 	add( "coilspikes", runCoilSpikes, "every spike given the field on the coil's axis", []( Perturb& p ) { p.hooks = kHookAxisField; } );
 	add( "calibration", runCalibration, "the pattern engine left at Hy 1, Sa 0.5", []( Perturb& p ) { p.uncalibrated = true; } );
+	add( "repeats", runRepeats, "every draw a frame: no repeat guard", []( Perturb& p ) { p.noRepeatGuard = true; } );
 
 	if( offlineOnly )
 		cases.erase( std::remove_if( cases.begin(), cases.end(), []( const Case& c ) { return !isOffline( c.name ); } ), cases.end() );
@@ -512,6 +716,66 @@ int runBench()
 			             c.what, size.name, times[ kTimed / 2 ], times.back(), 100.0 * times[ kTimed / 2 ] / ( 1000.0 / 60.0 ), cpu[ kTimed / 2 ],
 			             substeps );
 		}
+	//Resolume draws each instant two or three times (preview, output,
+	//thumbnails). The second draw of an instant re-shows the frame: what it
+	//costs on its own.
+	for( bool over : { false, true } )
+	{
+		Rig rig( over );
+		rig.bpm = 120.0;
+		if( !rig.Init( 1920, 1080 ) || !rig.Render( 240 ) )
+			return 1;
+		constexpr int kTimed = 120;
+		std::vector< double > first, again;
+		for( int f = 0; f < kTimed; ++f )
+		{
+			const double t = rig.Seconds( rig.frame++ );
+			for( std::vector< double >* into : { &first, &again } )
+			{
+				rig.plugin.SetTime( t );
+				rig.plugin.SetBeatInfo( 120.0f, static_cast< float >( std::fmod( t * 120.0 / 240.0, 1.0 ) ) );
+				glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
+				glViewport( 0, 0, rig.width, rig.height );
+				glBeginQuery( GL_TIME_ELAPSED, query );
+				if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+					return 1;
+				glEndQuery( GL_TIME_ELAPSED );
+				GLuint64 ns = 0;
+				glGetQueryObjectui64v( query, GL_QUERY_RESULT, &ns );
+				into->push_back( static_cast< double >( ns ) * 1e-6 );
+			}
+		}
+		std::sort( first.begin(), first.end() );
+		std::sort( again.begin(), again.end() );
+		std::printf( "  %-34s %-6s GPU median %6.2f ms a frame's first draw, %6.2f ms a repeat of it\n",
+		             over ? "Over, defaults, an instant twice" : "source, defaults, an instant twice", "1080p", first[ kTimed / 2 ],
+		             again[ kTimed / 2 ] );
+	}
+	//A slider in travel: Coil Size moved every frame rebuilds the coil's
+	//table. Wall time a frame, the GPU waited for, still against moving.
+	{
+		Rig rig;
+		rig.bpm = 120.0;
+		if( !rig.Init( 64, 36 ) || !rig.Render( 120 ) )
+			return 1;
+		constexpr int kTimed = 120;
+		std::vector< double > still, moving;
+		for( std::vector< double >* into : { &still, &moving } )
+			for( int f = 0; f < kTimed; ++f )
+			{
+				if( into == &moving )
+					rig.Set( PT_COIL_SIZE, 0.3f + 0.5f * static_cast< float >( f ) / kTimed );
+				const auto start = std::chrono::steady_clock::now();
+				if( !rig.Render( 1 ) )
+					return 1;
+				glFinish();
+				into->push_back( std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - start ).count() );
+			}
+		std::sort( still.begin(), still.end() );
+		std::sort( moving.begin(), moving.end() );
+		std::printf( "  %-34s %-6s wall median %6.2f ms a frame with Coil Size still, %6.2f ms with it moving (%+.2f ms)\n",
+		             "source, Coil Size moving", "64x36", still[ kTimed / 2 ], moving[ kTimed / 2 ], moving[ kTimed / 2 ] - still[ kTimed / 2 ] );
+	}
 	glDeleteQueries( 1, &query );
 	return 0;
 }

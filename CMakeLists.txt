@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Ferrofluid
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -80,12 +80,21 @@ add_library(ferrofluid_core OBJECT
     source/Spikes.cpp
     source/Ferrofluid.h
     source/Ferrofluid.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(ferrofluid_core PUBLIC source)
 target_link_libraries(ferrofluid_core PUBLIC ffgl::sdk)
 target_compile_definitions(ferrofluid_core PUBLIC FERROFLUID_VERSION="${PROJECT_VERSION}")
 set_target_properties(ferrofluid_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# FE01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(ferrofluid_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" FE01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK links
 # GLEW privately, so consumers need it too for the include path (and for the

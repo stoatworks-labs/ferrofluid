@@ -785,8 +785,12 @@ vec3 environment( vec3 o, vec3 d )
 			suv.x = 1.0 - suv.x;
 		if( suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0 )
 			return vec3( 0.0 );//past the screen: the dark room
+		//The host hands an effect PREMULTIPLIED colour: c.rgb is already the
+		//clip over the dark room, so it is linearised as it is. Scaling it by
+		//its alpha again (as until 2026-11-29) darkened a keyed clip's soft
+		//edges in the mirror by their alpha once more (`fetest --mirror`).
 		vec4 c = texture( InputTexture, suv * MaxUV );
-		return toLinear( c.rgb ) * c.a;
+		return toLinear( c.rgb );
 	}
 
 	//The studio: its walls, then the nearest soft box the ray passes through.

@@ -8,11 +8,23 @@ namespace ferrofluid::audio
 namespace
 {
 /// A one-pole coefficient for a time constant, given the frame length. Returns
-/// 1 -- snap straight to the target -- for a time constant of zero.
-float coefficient( float dt, float tau )
+/// 1 -- snap straight to the target -- for a time constant of zero, and on
+/// the first frame, which has nothing to filter from.
+///
+/// A frame in which no time passed moves nothing: 0, not 1. Resolume draws
+/// each instant two or three times at the same host time (preview, output,
+/// thumbnails), so a dt of 0 is most frames' second draw, and a 1 there
+/// snapped every follower to the current spectrum on it: the normalising
+/// peaks fell to the level itself (a band read 1 whenever it was above the
+/// floor, so the coil sat at Bias + Gain through any sound), the latched kick
+/// was zeroed, and the flux floor dropped to 0 so the next frame's onset bar
+/// was the absolute floor (`fetest --repeats`).
+float coefficient( float dt, float tau, bool first )
 {
-	if( tau <= 1e-4f || dt <= 0.0f )
+	if( tau <= 1e-4f || first )
 		return 1.0f;
+	if( dt <= 0.0f )
+		return 0.0f;
 
 	return 1.0f - std::exp( -dt / tau );
 }
@@ -57,11 +69,13 @@ void Analyser::Update( const float* bins, int count, float dt, const Settings& s
 {
 	const int n = std::clamp( count, 0, kBins );
 
-	const float attack   = coefficient( dt, std::max( 0.0f, settings.attackSeconds ) );
-	const float release  = coefficient( dt, std::max( 0.0f, settings.releaseSeconds ) );
-	const float peakFall = coefficient( dt, kPeakTau );
-	const float fluxFall = coefficient( dt, 1.0f );
-	const float holdFall = coefficient( dt, std::max( 0.0f, settings.holdSeconds ) );
+	//Only the very first frame snaps (see the cold start below).
+	const bool first     = !primed;
+	const float attack   = coefficient( dt, std::max( 0.0f, settings.attackSeconds ), first );
+	const float release  = coefficient( dt, std::max( 0.0f, settings.releaseSeconds ), first );
+	const float peakFall = coefficient( dt, kPeakTau, first );
+	const float fluxFall = coefficient( dt, 1.0f, first );
+	const float holdFall = coefficient( dt, std::max( 0.0f, settings.holdSeconds ), first );
 
 	float sum      = 0.0f;
 	float riseSum  = 0.0f;

@@ -1,0 +1,251 @@
+{
+  "SW Ferrofluid": {
+    "kind": "source",
+    "uid": "FE01",
+    "keep": [
+      "Audio",
+      "Threshold"
+    ],
+    "presets": [
+      {
+        "name": "Studio Beat",
+        "params": {
+          "Fire On": "Beat",
+          "Band": "Low",
+          "Gain": 0.1333,
+          "Bias": 0.6533,
+          "Coil Lag": 0.6467,
+          "Pulse": 0.588,
+          "Magnet": "Coil",
+          "Coil Size": 0.75,
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Exposure": 0.5,
+          "Lights": "Rim",
+          "Backdrop": "Studio"
+        }
+      },
+      {
+        "name": "Bass Breather",
+        "params": {
+          "Fire On": "Off",
+          "Band": "Low",
+          "Gain": 0.3333,
+          "Bias": 0.5,
+          "Coil Lag": 0.5252,
+          "Magnet": "Coil",
+          "Coil Size": 0.75,
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Exposure": 0.5,
+          "Lights": "Backlight",
+          "Backdrop": "Studio"
+        }
+      },
+      {
+        "name": "Onset Stabs",
+        "params": {
+          "Fire On": "Onset",
+          "Band": "Full",
+          "Gain": 0.2333,
+          "Bias": 0.6,
+          "Coil Lag": 0.4037,
+          "Pulse": 0.5,
+          "Magnet": "Coil",
+          "Coil Size": 0.6462,
+          "Fluid": "EMG 909",
+          "Viscosity": 0.1157,
+          "Noise": 0.6,
+          "Exposure": 0.5625,
+          "Lights": "Strips",
+          "Backdrop": "Studio"
+        }
+      },
+      {
+        "name": "Three-Band Trio",
+        "params": {
+          "Fire On": "Off",
+          "Gain": 0.3333,
+          "Bias": 0.5333,
+          "Coil Lag": 0.5963,
+          "Magnet": "Three Coils",
+          "Coil Size": 0.5805,
+          "Coil Spread": 0.8614,
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.6726,
+          "Tilt": 0.5833,
+          "Exposure": 0.5,
+          "Lights": "Neon",
+          "Backdrop": "Studio"
+        }
+      },
+      {
+        "name": "Hex Field",
+        "params": {
+          "Fire On": "Bar",
+          "Band": "Full",
+          "Gain": 0.1,
+          "Bias": 0.7,
+          "Coil Lag": 0.7683,
+          "Pulse": 0.7386,
+          "Magnet": "Uniform",
+          "Fluid": "EMG 901",
+          "Viscosity": 0.4147,
+          "Noise": 0.6,
+          "Field Width": 0.6726,
+          "Tilt": 0.75,
+          "Exposure": 0.5,
+          "Lights": "Soft Box",
+          "Backdrop": "Studio"
+        }
+      },
+      {
+        "name": "Slow Honey",
+        "params": {
+          "Fire On": "2 Beats",
+          "Band": "Low",
+          "Gain": 0.2,
+          "Bias": 0.6333,
+          "Coil Lag": 0.8785,
+          "Pulse": 0.8495,
+          "Magnet": "Coil",
+          "Coil Size": 0.8962,
+          "Fluid": "EFH1",
+          "Viscosity": 0.7991,
+          "Noise": 0.4,
+          "Exposure": 0.5,
+          "Lights": "Window",
+          "Backdrop": "Studio"
+        }
+      }
+    ]
+  },
+  "SW Ferro Over": {
+    "kind": "effect",
+    "uid": "FE02",
+    "keep": [
+      "Audio",
+      "Threshold",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Shatter on the Beat",
+        "params": {
+          "Fire On": "Beat",
+          "Band": "Low",
+          "Gain": 0.1333,
+          "Bias": 0.6533,
+          "Coil Lag": 0.6467,
+          "Pulse": 0.588,
+          "Magnet": "Uniform",
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.5372,
+          "Tilt": 0.0,
+          "Height": 0.1772,
+          "Exposure": 0.5
+        }
+      },
+      {
+        "name": "Bass Ripple",
+        "params": {
+          "Fire On": "Off",
+          "Band": "Low",
+          "Gain": 0.2667,
+          "Bias": 0.5333,
+          "Coil Lag": 0.5252,
+          "Magnet": "Uniform",
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.5372,
+          "Tilt": 0.0,
+          "Height": 0.1772,
+          "Exposure": 0.5
+        }
+      },
+      {
+        "name": "Spotlight Coil",
+        "params": {
+          "Fire On": "Beat",
+          "Band": "Low",
+          "Gain": 0.2,
+          "Bias": 0.6333,
+          "Coil Lag": 0.6467,
+          "Pulse": 0.6505,
+          "Magnet": "Coil",
+          "Coil Size": 0.75,
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.5372,
+          "Tilt": 0.0,
+          "Height": 0.1772,
+          "Exposure": 0.5
+        }
+      },
+      {
+        "name": "Trio Warp",
+        "params": {
+          "Fire On": "Off",
+          "Gain": 0.3333,
+          "Bias": 0.5333,
+          "Coil Lag": 0.5963,
+          "Magnet": "Three Coils",
+          "Coil Size": 0.5805,
+          "Coil Spread": 0.8614,
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.6726,
+          "Tilt": 0.0,
+          "Height": 0.1772,
+          "Exposure": 0.5
+        }
+      },
+      {
+        "name": "Glass Hexes",
+        "params": {
+          "Fire On": "Off",
+          "Gain": 0.0,
+          "Bias": 0.7,
+          "Coil Lag": 0.6467,
+          "Magnet": "Uniform",
+          "Fluid": "EMG 901",
+          "Viscosity": 0.4147,
+          "Noise": 0.6,
+          "Field Width": 0.5372,
+          "Tilt": 0.0,
+          "Height": 0.1772,
+          "Exposure": 0.5
+        }
+      },
+      {
+        "name": "Angled Stage",
+        "params": {
+          "Fire On": "Half Beat",
+          "Band": "Low",
+          "Gain": 0.1333,
+          "Bias": 0.6533,
+          "Coil Lag": 0.5252,
+          "Pulse": 0.5,
+          "Magnet": "Uniform",
+          "Fluid": "EFH1",
+          "Viscosity": 0.2314,
+          "Noise": 0.6,
+          "Field Width": 0.6726,
+          "Tilt": 0.3333,
+          "Height": 0.1772,
+          "Exposure": 0.5625
+        }
+      }
+    ]
+  }
+}

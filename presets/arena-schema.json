@@ -1,0 +1,383 @@
+{
+  "SW Ferrofluid": {
+    "uid": "FE01",
+    "kind": "source",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Fire On",
+        "type": "choice",
+        "options": [
+          "Off",
+          "Beat",
+          "Half Beat",
+          "2 Beats",
+          "Bar",
+          "Onset"
+        ],
+        "default": "Beat",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Audio",
+        "type": "kept"
+      },
+      {
+        "name": "Band",
+        "type": "choice",
+        "options": [
+          "Low",
+          "Mid",
+          "High",
+          "Full"
+        ],
+        "default": "Low",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Gain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.13333334028720856
+      },
+      {
+        "name": "Bias",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.653333306312561
+      },
+      {
+        "name": "Coil Lag",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6467426419258118
+      },
+      {
+        "name": "Threshold",
+        "type": "kept"
+      },
+      {
+        "name": "Pulse",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5880456566810608
+      },
+      {
+        "name": "Magnet",
+        "type": "choice",
+        "options": [
+          "Uniform",
+          "Coil",
+          "Three Coils"
+        ],
+        "default": "Coil",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Coil Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Coil Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8613530993461609
+      },
+      {
+        "name": "Fluid",
+        "type": "choice",
+        "options": [
+          "EFH1",
+          "EMG 901",
+          "EMG 909"
+        ],
+        "default": "EFH1",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Viscosity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.2313782125711441
+      },
+      {
+        "name": "Noise",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Field Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5372435450553894
+      },
+      {
+        "name": "Tilt",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5833333134651184
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Lights",
+        "type": "choice",
+        "options": [
+          "Soft Box",
+          "Two Boxes",
+          "Strips",
+          "Backlight",
+          "Window",
+          "Neon",
+          "Rim"
+        ],
+        "default": "Rim",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "default_value": 6.0
+      },
+      {
+        "name": "Backdrop",
+        "type": "choice",
+        "options": [
+          "Black",
+          "Studio"
+        ],
+        "default": "Studio",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 1.0
+      }
+    ]
+  },
+  "SW Ferro Over": {
+    "uid": "FE02",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Fire On",
+        "type": "choice",
+        "options": [
+          "Off",
+          "Beat",
+          "Half Beat",
+          "2 Beats",
+          "Bar",
+          "Onset"
+        ],
+        "default": "Beat",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Audio",
+        "type": "kept"
+      },
+      {
+        "name": "Band",
+        "type": "choice",
+        "options": [
+          "Low",
+          "Mid",
+          "High",
+          "Full"
+        ],
+        "default": "Low",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Gain",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.13333334028720856
+      },
+      {
+        "name": "Bias",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.653333306312561
+      },
+      {
+        "name": "Coil Lag",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6467426419258118
+      },
+      {
+        "name": "Threshold",
+        "type": "kept"
+      },
+      {
+        "name": "Pulse",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5880456566810608
+      },
+      {
+        "name": "Magnet",
+        "type": "choice",
+        "options": [
+          "Uniform",
+          "Coil",
+          "Three Coils"
+        ],
+        "default": "Uniform",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Coil Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Coil Spread",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8613530993461609
+      },
+      {
+        "name": "Fluid",
+        "type": "choice",
+        "options": [
+          "EFH1",
+          "EMG 901",
+          "EMG 909"
+        ],
+        "default": "EFH1",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Viscosity",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.2313782125711441
+      },
+      {
+        "name": "Noise",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Field Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5372435450553894
+      },
+      {
+        "name": "Tilt",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Height",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.1771838217973709
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

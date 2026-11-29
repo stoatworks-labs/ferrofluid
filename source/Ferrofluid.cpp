@@ -1,5 +1,7 @@
 #include "Ferrofluid.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -25,6 +27,13 @@ constexpr int kClockVotes = 4;
 /// Host seconds a single frame may advance by: a stalled host must not throw
 /// the pool a tenth of a second of current at once.
 constexpr double kMaxFrameDelta = 0.1;
+/// A draw whose host time moved by less than this (and not backwards) is the
+/// host drawing the same instant again -- Resolume's preview, output and
+/// thumbnails -- and is not a frame. More than kMaxRepeats of them in a row
+/// is not a repeat but a stopped clock, and every draw counts again. The
+/// fleet's numbers.
+constexpr double kRepeatSeconds = 0.0005;
+constexpr int kMaxRepeats       = 8;
 /// The pool's grid: 512 x 256 cells at 12 a critical wavelength (AGENTS.md).
 constexpr int kPoolX = 512, kPoolY = 256;
 constexpr double kCellsPerWavelength = 12.0;
@@ -134,6 +143,18 @@ static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	ferrofluid::diag::init();
+	ferrofluid::diag::info( message );
+}
+} // namespace
+
 FerrofluidPlugin::FerrofluidPlugin( bool effect ) :
 	isEffect( effect ),
 	hostOrder( HostOrder( effect ) )
@@ -198,6 +219,10 @@ FerrofluidPlugin::FerrofluidPlugin( bool effect ) :
 	}
 	for( FFUInt32 i = aboutHost; i < hostOrder.size(); ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
@@ -232,7 +257,18 @@ void FerrofluidPlugin::uniform( const FFGLShader& shader, const char* name, floa
 //---------------------------------------------------------------------------
 FFResult FerrofluidPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Building the quad binds a vertex array and a buffer through ffglex's
+	//Scoped* helpers, which clear to 0 on exit rather than restoring: without
+	//this the host's own were left at 0 (`fetest --state`).
+	ScopedGLState restore;
+
+	//The log is opened here, never in the constructor: a constructor must
+	//take microseconds (Arena instantiates the next plugin while another
+	//thread deinitialises the last). Idempotent: once per process.
 	diag::init();
+	lastDrawRaw  = -1.0;
+	repeatRun    = 0;
+	surfaceValid = false;
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) + ( isEffect ? " (Over)" : " (source)" ) );
 
@@ -339,10 +375,6 @@ bool FerrofluidPlugin::ensurePool( const Pool& want )
 		twiddleY       = makeTwiddles( want.ny );
 		cameraTwiddleX = makeTwiddles( 2 * want.nx );
 		cameraTwiddleY = makeTwiddles( 2 * want.ny );
-		stateIndex   = 0;
-		surfaceIndex = 0;
-		renderIndex  = 0;
-		packValid    = false;
 		//The bounds chain: 8 x 8 blocks of the camera's surface down to one texel.
 		int w = 2 * want.nx, h = 2 * want.ny;
 		do
@@ -351,6 +383,12 @@ bool FerrofluidPlugin::ensurePool( const Pool& want )
 			h = std::max( 1, ( h + 7 ) / 8 );
 			bounds.emplace_back();
 		} while( w > 1 || h > 1 );
+		stateIndex   = 0;
+		surfaceIndex = 0;
+		renderIndex  = 0;
+		packValid    = false;
+		surfaceValid = false;
+		++stateSerial;
 	}
 
 	bool ok = true;
@@ -391,6 +429,7 @@ void FerrofluidPlugin::clearState()
 	for( PassBuffer& b : state )
 		b.Clear();
 	packValid = false;
+	++stateSerial;
 }
 
 //---------------------------------------------------------------------------
@@ -411,10 +450,18 @@ void FerrofluidPlugin::updateTables()
 	key.lx           = pool.lx;
 	if( key == tablesFor && coilTable != 0 && fluidTable != 0 )
 		return;
-	tablesFor = key;
+	//The fluid's own table (its G against the applied field) and its onset
+	//field depend on the fluid alone. They are rebuilt only when it changes:
+	//the table is 1024 bisections, about 2 ms of CPU, and it used to be
+	//rebuilt -- and a log line written -- on every frame a Coil Size or Coil
+	//Spread slider was moving (`fetest --bench`, "Coil Size moving").
+	const bool fluidChanged = fluidTable == 0 || key.fluid != tablesFor.fluid || key.physicsHooks != tablesFor.physicsHooks;
+	const bool magnetChanged = key.magnet != tablesFor.magnet;
+	tablesFor                = key;
 
 	const physics::Datasheet& fluid = Fluid();
-	criticalApplied = physics::CriticalApplied( fluid, physicsHooks );
+	if( fluidChanged )
+		criticalApplied = physics::CriticalApplied( fluid, physicsHooks );
 
 	//The coil's surface field per amp, from its axis to past the pool's far
 	//corner from any coil the Spread can place.
@@ -453,23 +500,28 @@ void FerrofluidPlugin::updateTables()
 	}
 	criticalCurrent = criticalApplied / centreField;
 
-	//The fluid's G against the applied field, to past three coils at the
-	//drive's ceiling on top of one another.
-	fieldMax = 3.0 * Drive::kMaxCurrent * criticalApplied * 1.04;
-	fluidTableData.assign( shaders::kTableSize, 0.0f );
-	for( int i = 0; i < shaders::kTableSize; ++i )
-		fluidTableData[ i ] = static_cast< float >( stressAt( fieldMax * i / ( shaders::kTableSize - 1 ) ) );
-
 	if( coilTable != 0 )
 		glDeleteTextures( 1, &coilTable );
-	if( fluidTable != 0 )
-		glDeleteTextures( 1, &fluidTable );
-	coilTable  = makeTable( GL_R32F, GL_RED, shaders::kTableSize, coilTableData.data() );
-	fluidTable = makeTable( GL_R32F, GL_RED, shaders::kTableSize, fluidTableData.data() );
+	coilTable = makeTable( GL_R32F, GL_RED, shaders::kTableSize, coilTableData.data() );
 
-	diag::info( std::string( "fluid " ) + fluid.name + ": lambda_c " + std::to_string( physics::CriticalWavelength( fluid ) * 1e3 )
-	            + " mm, H_a at onset " + std::to_string( criticalApplied ) + " A/m, critical current "
-	            + std::to_string( criticalCurrent ) + " A" );
+	//The fluid's G against the applied field, to past three coils at the
+	//drive's ceiling on top of one another.
+	if( fluidChanged )
+	{
+		fieldMax = 3.0 * Drive::kMaxCurrent * criticalApplied * 1.04;
+		fluidTableData.assign( shaders::kTableSize, 0.0f );
+		for( int i = 0; i < shaders::kTableSize; ++i )
+			fluidTableData[ i ] = static_cast< float >( stressAt( fieldMax * i / ( shaders::kTableSize - 1 ) ) );
+		if( fluidTable != 0 )
+			glDeleteTextures( 1, &fluidTable );
+		fluidTable = makeTable( GL_R32F, GL_RED, shaders::kTableSize, fluidTableData.data() );
+	}
+
+	//Once per fluid or magnet, not once per frame of a slider's travel.
+	if( fluidChanged || magnetChanged )
+		diag::info( std::string( "fluid " ) + fluid.name + ": lambda_c " + std::to_string( physics::CriticalWavelength( fluid ) * 1e3 )
+		            + " mm, H_a at onset " + std::to_string( criticalApplied ) + " A/m, critical current "
+		            + std::to_string( criticalCurrent ) + " A" );
 }
 
 void FerrofluidPlugin::coilCurrents( double t, double out[ 3 ] ) const
@@ -770,6 +822,7 @@ void FerrofluidPlugin::substep( double t, double dt, const Plan& p )
 		stateIndex = next;
 	}
 	packValid = true;
+	++stateSerial;
 }
 
 void FerrofluidPlugin::repack()
@@ -806,6 +859,7 @@ void FerrofluidPlugin::repack()
 	unbindTextureUnits( 2 );
 	stateIndex = next;
 	packValid  = true;
+	++stateSerial;
 }
 
 //---------------------------------------------------------------------------
@@ -1223,20 +1277,61 @@ FFResult FerrofluidPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		return FF_FAIL;
 
 	//---------------------------------------------------------------------
+	// A new instant, or the same one drawn again?
+	//
+	// Resolume draws each instant for its preview, its output and its
+	// thumbnails, restating the same time each draw. The pool, the coil's
+	// current and the audio follower are integrated over time, so a repeat
+	// must not step them: it re-shows the last frame (the camera's surface
+	// as it was, the picture drawn again with the controls as they are now)
+	// and moves nothing, not even the clock's vote. A repeat is a draw whose
+	// host time moved by less than kRepeatSeconds; more than kMaxRepeats in a
+	// row is a stopped clock, and every draw counts again (`fetest --repeats`).
+	//---------------------------------------------------------------------
+	bool repeated = false;
+	if( repeatGuard && hostTime >= 0.0 && lastDrawRaw >= 0.0 )
+	{
+		const double scale = clockScale != 0.0 ? clockScale : 1.0;
+		const double moved = ( hostTime - lastDrawRaw ) * scale;
+		if( moved >= 0.0 && moved < kRepeatSeconds )
+			repeated = ++repeatRun <= kMaxRepeats;
+		else
+			repeatRun = 0;
+	}
+	//Not moved on a repeat, so a run of them cannot creep forward into
+	//looking like a new instant.
+	if( !repeated && hostTime >= 0.0 )
+		lastDrawRaw = hostTime;
+	if( repeated )
+	{
+		++repeatsSeen;
+		if( !repeatsLogged )
+		{
+			repeatsLogged = true;
+			diag::info( "the host draws an instant more than once (time " + std::to_string( hostTime )
+			            + "); a repeat re-shows the frame instead of stepping the pool" );
+		}
+	}
+
+	//---------------------------------------------------------------------
 	// Time, the audio and the beat.
 	//---------------------------------------------------------------------
-	UpdateClock();
-	if( settledJump )
+	double dt = 0.0;
+	if( !repeated )
 	{
-		lastNow     = -1.0;
-		settledJump = false;
+		UpdateClock();
+		if( settledJump )
+		{
+			lastNow     = -1.0;
+			settledJump = false;
+		}
+		dt      = lastNow >= 0.0 ? std::clamp( now - lastNow, 0.0, kMaxFrameDelta ) : 0.0;
+		lastNow = now;
+		UpdateAudio( dt );
+		if( barPhase != lastBarPhase && lastBarPhase >= 0.0f )
+			hostBeatSeen = true;
+		lastBarPhase = barPhase;
 	}
-	const double dt = lastNow >= 0.0 ? std::clamp( now - lastNow, 0.0, kMaxFrameDelta ) : 0.0;
-	lastNow         = now;
-	UpdateAudio( dt );
-	if( barPhase != lastBarPhase && lastBarPhase >= 0.0f )
-		hostBeatSeen = true;
-	lastBarPhase = barPhase;
 
 	//---------------------------------------------------------------------
 	// The pool. A new fluid is a new pool: it starts flat.
@@ -1251,6 +1346,7 @@ FFResult FerrofluidPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	const bool fresh = want != pool || fluidIndex != poolFluid;
 	if( !ensurePool( want ) )
 	{
+		surfaceValid = false;
 		diag::error( "could not allocate the pool's buffers" );
 		return FF_FAIL;
 	}
@@ -1276,6 +1372,7 @@ FFResult FerrofluidPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 			glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, pool.nx, pool.ny, GL_RGBA, GL_FLOAT, pendingState.data() );
 			glBindTexture( GL_TEXTURE_2D, 0 );
 			packValid = false;
+			++stateSerial;
 		}
 		loadPending = false;
 	}
@@ -1294,39 +1391,60 @@ FFResult FerrofluidPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	}
 
 	//---------------------------------------------------------------------
-	// The drive.
+	// The drive, then the surface's substeps: a frame's, never a repeat's.
+	// A press that arrives on a repeat waits for the next frame.
 	//---------------------------------------------------------------------
-	DriveInputs in;
-	in.fireOn   = static_cast< FireOn >( OptionIndex( params[ PT_FIRE_ON ], static_cast< int >( FireOn::Count ) ) );
-	in.presses  = firePresses;
-	firePresses = 0;
-	in.onset    = analyser.Fired();
-	in.kick     = analyser.Kick();
-	in.coils    = magnet == Magnet::ThreeCoils ? 3 : 1;
-	if( magnet == Magnet::ThreeCoils )
-		for( int j = 0; j < 3; ++j )
-			in.level[ j ] = analyser.BandLevel( j );
-	else
-		in.level[ 0 ] = analyser.BandLevel( OptionIndex( params[ PT_BAND ], static_cast< int >( Band::Count ) ) );
-	in.bias     = CurrentFromParam( params[ PT_BIAS ] );
-	in.gain     = CurrentFromParam( params[ PT_GAIN ] );
-	in.pulse    = PulseFromParam( params[ PT_PULSE ] );
-	in.tau      = LagFromParam( params[ PT_COIL_LAG ] );
-	in.bpm      = bpm;
-	in.barPhase = barPhase;
-	in.hostBeat = hostBeatSeen;
-	drive.Advance( now, dt, in );
+	if( !repeated )
+	{
+		DriveInputs in;
+		in.fireOn   = static_cast< FireOn >( OptionIndex( params[ PT_FIRE_ON ], static_cast< int >( FireOn::Count ) ) );
+		in.presses  = firePresses;
+		firePresses = 0;
+		in.onset    = analyser.Fired();
+		in.kick     = analyser.Kick();
+		in.coils    = magnet == Magnet::ThreeCoils ? 3 : 1;
+		if( magnet == Magnet::ThreeCoils )
+			for( int j = 0; j < 3; ++j )
+				in.level[ j ] = analyser.BandLevel( j );
+		else
+			in.level[ 0 ] = analyser.BandLevel( OptionIndex( params[ PT_BAND ], static_cast< int >( Band::Count ) ) );
+		in.bias     = CurrentFromParam( params[ PT_BIAS ] );
+		in.gain     = CurrentFromParam( params[ PT_GAIN ] );
+		in.pulse    = PulseFromParam( params[ PT_PULSE ] );
+		in.tau      = LagFromParam( params[ PT_COIL_LAG ] );
+		in.bpm      = bpm;
+		in.barPhase = barPhase;
+		in.hostBeat = hostBeatSeen;
+		drive.Advance( now, dt, in );
+
+		plan = planSubsteps( dt );
+		if( !packValid )
+			repack();
+		for( int s = 0; s < plan.substeps; ++s )
+			substep( drive.FrameStart() + ( s + 0.5 ) * plan.dt, plan.dt, plan );
+		fluidTime += plan.substeps * plan.dt;
+	}
 
 	//---------------------------------------------------------------------
-	// The surface: the substeps, then the camera's copy of it.
+	// The camera's copy of the surface: made on every frame, and on a repeat
+	// only if something it is made from changed since (a Settle, the fluid,
+	// the magnet or a coil's size or place). Otherwise a repeat re-shows the
+	// one it has: the spikes, the transforms and the bounds (about 2 ms of
+	// GPU time at the defaults, `fetest --bench`) are not run again for the
+	// same picture.
 	//---------------------------------------------------------------------
-	plan = planSubsteps( dt );
-	if( !packValid )
-		repack();
-	for( int s = 0; s < plan.substeps; ++s )
-		substep( drive.FrameStart() + ( s + 0.5 ) * plan.dt, plan.dt, plan );
-	fluidTime += plan.substeps * plan.dt;
-	surfaceAndBounds();
+	SurfaceKey key;
+	key.state   = stateSerial;
+	key.tables  = tablesFor;
+	key.centres = centres;
+	key.hooks   = hooks;
+	const bool spikeTablesCurrent = tableFluid == fluidIndex && coefficientTexture != 0 && basisTexture != 0 && equilibriumTexture != 0;
+	if( !repeated || !surfaceValid || !spikeTablesCurrent || !( key == surfaceFor ) )
+	{
+		surfaceAndBounds();
+		surfaceFor   = key;
+		surfaceValid = true;
+	}
 
 	//---------------------------------------------------------------------
 	// The picture, into the host's framebuffer and viewport.
@@ -1361,6 +1479,9 @@ std::vector< float > FerrofluidPlugin::TransformForTest( const std::vector< floa
 //---------------------------------------------------------------------------
 FFResult FerrofluidPlugin::DeInitGL()
 {
+	//Nothing here binds on purpose, but the host's state is put back all the
+	//same: a release that ever binds must not leave it at 0.
+	ScopedGLState restore;
 	uniformCache.clear();
 	fftShader.FreeGLResources();
 	evolveShader.FreeGLResources();
@@ -1404,6 +1525,7 @@ FFResult FerrofluidPlugin::DeInitGL()
 	tablesFor  = Key {};
 	tableFluid = -1;
 	packValid  = false;
+	surfaceValid = false;
 	return FF_SUCCESS;
 }
 

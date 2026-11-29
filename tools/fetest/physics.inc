@@ -779,6 +779,56 @@ int runMirror( const Perturb& perturb )
 			exact += dry[ i ] != card[ i ];
 		Check( exact == 0, fmt( "%dx%d, Mix 0: %d floats differ from the clip", raster.w, raster.h, exact ) );
 	}
+
+	//A keyed clip, as a host hands an effect one: PREMULTIPLIED, alpha 0, a
+	//quarter, a half, three quarters and 1 by turns. The screen shows the clip
+	//over the dark room, which is its premultiplied colour, so a flat mirror
+	//hands back exactly that, opaque (the pool is a picture of its own); at
+	//Mix 0.5 every pixel is still a valid premultiplied one (colour <= alpha).
+	{
+		const Raster raster = kRasters.back();
+		Floats keyed        = noiseCard( raster.w, raster.h );
+		const float alphas[ 5 ] = { 0.0f, 64.0f, 128.0f, 191.0f, 255.0f };
+		int halfAlpha = 0;
+		for( size_t i = 0; i < keyed.size(); i += 4 )
+		{
+			const float a = alphas[ pcg( static_cast< uint32_t >( i / 4 ) * 7u + 3u ) % 5u ];
+			for( int c = 0; c < 3; ++c )
+				keyed[ i + c ] = std::round( keyed[ i + c ] * 255.0f * a / 255.0f ) / 255.0f;
+			keyed[ i + 3 ] = a / 255.0f;
+			halfAlpha += a > 0.0f && a < 255.0f;
+		}
+		Rig rig( true );
+		if( !startRig( rig, raster.w, raster.h, perturb, &keyed ) )
+			return 1;
+		rig.plugin.SetHooksForTest( perturb.hooks | shaders::kHookFresnelOne );
+		rig.Set( PT_HEIGHT, ParamFromHeight( 0.25 ) );
+		//Two frames, not twenty: the screen's alpha is in every frame, and on
+		//the software renderer (verify.sh) each frame here costs seconds.
+		if( !rig.Render( 2 ) )
+			return 1;
+		const Floats out = rig.Output();
+		int differ = 0, translucent = 0;
+		for( size_t i = 0; i < out.size(); i += 4 )
+		{
+			for( int c = 0; c < 3; ++c )
+				differ += byteOf( out[ i + c ] ) != byteOf( keyed[ i + c ] );
+			translucent += byteOf( out[ i + 3 ] ) != 255;
+		}
+		Check( differ == 0 && translucent == 0,
+		       fmt( "%dx%d, a premultiplied keyed clip (%d of %zu pixels part-transparent): %d of %zu colour channels differ in 8 bits from "
+		            "the clip over black; %d pixels not opaque",
+		            raster.w, raster.h, halfAlpha, keyed.size() / 4, differ, keyed.size() / 4 * 3, translucent ) );
+		rig.Set( PT_MIX, 0.5f );
+		if( !rig.Render( 1 ) )
+			return 1;
+		const Floats half = rig.Output();
+		int invalid       = 0;
+		for( size_t i = 0; i < half.size(); i += 4 )
+			for( int c = 0; c < 3; ++c )
+				invalid += half[ i + c ] > half[ i + 3 ] + 1e-6f;
+		Check( invalid == 0, fmt( "%dx%d, the keyed clip at Mix 0.5: %d channels brighter than their alpha", raster.w, raster.h, invalid ) );
+	}
 	return Verdict();
 }
 
@@ -967,6 +1017,47 @@ int runAudio( const Perturb& perturb )
 		Check( low > 0.3 && high < 0.1 * low, fmt( "kicks in the low bins over a steady top: the coil swings %.2f Ic on Band Low, %.3f Ic on Band High",
 		                                           low, high ) );
 	}
+	{
+		//A frame in which no time passed moves no follower: the analyser fed
+		//the harness's music at 60 fps, and again with every frame followed
+		//by two updates of the same spectrum at dt = 0 (a host drawing the
+		//instant again, a stopped clock, the clock's hand-over frame), must
+		//read the same levels, the same kick and the same onsets. Only the
+		//very first frame may snap.
+		audio::Analyser plain, stalled;
+		plain.SetUnprimedForTest( perturb.unprimed );
+		stalled.SetUnprimedForTest( perturb.unprimed );
+		audio::Settings settings;
+		double worst = 0.0;
+		float bins[ audio::kBins ];
+		for( int f = 0; f < 240; ++f )
+		{
+			const int since = f % 30;
+			const bool hard = ( f / 30 ) % 2 == 1;
+			const double hat = 0.3 * hash01( static_cast< uint32_t >( f ), 11 );
+			for( int bin = 0; bin < audio::kBins; ++bin )
+			{
+				double v = bin > 40 ? 0.02 + hat : 0.02;
+				if( since < 4 && bin < 10 )
+					v += ( hard ? 0.9 : 0.25 ) * std::exp( -since * 0.8 );
+				bins[ bin ] = static_cast< float >( v );
+			}
+			const float dt = f == 0 ? 0.0f : 1.0f / 60.0f;
+			plain.Update( bins, audio::kBins, dt, settings );
+			stalled.Update( bins, audio::kBins, dt, settings );
+			const bool fired = stalled.Fired();
+			for( int r = 0; r < 2; ++r )
+				stalled.Update( bins, audio::kBins, 0.0f, settings );
+			worst = std::max( worst, static_cast< double >( std::fabs( plain.Level() - stalled.Level() ) ) );
+			worst = std::max( worst, static_cast< double >( std::fabs( plain.Kick() - stalled.Kick() ) ) );
+			worst = std::max( worst, fired != plain.Fired() ? 1.0 : 0.0 );
+			for( int b = 0; b < 4; ++b )
+				worst = std::max( worst, static_cast< double >( std::fabs( plain.BandLevel( b ) - stalled.BandLevel( b ) ) ) );
+		}
+		Check( worst < 1e-6 && plain.Onsets() == stalled.Onsets(),
+		       fmt( "every frame followed by two at dt = 0: the levels, bands and kick differ by at most %.3g; %llu onsets against %llu", worst,
+		            stalled.Onsets(), plain.Onsets() ) );
+	}
 	return Verdict();
 }
 
@@ -1011,85 +1102,193 @@ int runResize( const Perturb& perturb )
 //===========================================================================
 // --state: the GL state the host hands over is the state it gets back.
 //===========================================================================
-int runState( const Perturb& )
+
+/// A host that keeps its own state bound across a plugin's calls: a vertex
+/// array and buffer, a program, a texture on each of eight units, its own
+/// read framebuffer, a unit other than 0 active, blending, a scissor, a clear
+/// colour and pixel alignments that are not the defaults. The plugin must
+/// hand every one of them back as found, not reset to 0.
+struct HostGL
 {
-	std::printf( "\n=== state: the GL state the host hands over is the state it gets back, both plugins\n" );
-	for( bool over : { false, true } )
+	GLuint array = 0, buffer = 0, program = 0, readFBO = 0;
+	GLuint textures[ 8 ] = {};
+
+	void Make()
 	{
-		Rig rig( over );
-		if( !rig.Init( 320, 180 ) )
-			return 1;
-		rig.Set( PT_MAGNET, static_cast< float >( Magnet::ThreeCoils ) );
-		GLuint hostArray = 0, hostBuffer = 0;
-		glGenVertexArrays( 1, &hostArray );
-		glGenBuffers( 1, &hostBuffer );
-		int problems = 0;
-		std::string what;
-		for( int frame = 0; frame < 6; ++frame )
+		glGenVertexArrays( 1, &array );
+		glGenBuffers( 1, &buffer );
+		glGenFramebuffers( 1, &readFBO );
+		glGenTextures( 8, textures );
+		const float texel[ 4 ] = { 0.5f, 0.5f, 0.5f, 1.0f };
+		for( GLuint texture : textures )
 		{
-			rig.Set( PT_FIRE, frame == 1 ? 1.0f : 0.0f );
-			glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
-			glViewport( 0, 0, 320, 180 );
-			glBindVertexArray( hostArray );
-			glBindBuffer( GL_ARRAY_BUFFER, hostBuffer );
-			glEnable( GL_BLEND );
-			glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
-			glClearColor( 0.2f, 0.3f, 0.4f, 0.5f );
-			glEnable( GL_SCISSOR_TEST );
-			glScissor( 0, 0, 320, 180 );
-			glActiveTexture( GL_TEXTURE0 );
-			glUseProgram( 0 );
-			rig.plugin.SetTime( frame / 60.0 );
-			if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
-				return 1;
-			GLint viewport[ 4 ] = {}, array = 0, buffer = 0, program = 0, unit = 0, fbo = 0, src = 0, dst = 0;
-			GLfloat clear[ 4 ]   = {};
-			GLboolean mask[ 4 ]  = {};
-			glGetIntegerv( GL_VIEWPORT, viewport );
-			glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &array );
-			glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &buffer );
-			glGetIntegerv( GL_CURRENT_PROGRAM, &program );
-			glGetIntegerv( GL_ACTIVE_TEXTURE, &unit );
-			glGetIntegerv( GL_FRAMEBUFFER_BINDING, &fbo );
-			glGetIntegerv( GL_BLEND_SRC_RGB, &src );
-			glGetIntegerv( GL_BLEND_DST_RGB, &dst );
-			glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
-			glGetBooleanv( GL_COLOR_WRITEMASK, mask );
-			auto expect = [ & ]( bool ok, const char* name ) {
-				if( !ok )
-				{
-					++problems;
-					what += std::string( " " ) + name;
-				}
-			};
-			expect( viewport[ 0 ] == 0 && viewport[ 1 ] == 0 && viewport[ 2 ] == 320 && viewport[ 3 ] == 180, "viewport" );
-			expect( array == static_cast< GLint >( hostArray ), "vertex-array" );
-			expect( buffer == static_cast< GLint >( hostBuffer ), "array-buffer" );
-			expect( program == 0, "program" );
-			expect( unit == GL_TEXTURE0, "active-unit" );
-			expect( fbo == static_cast< GLint >( rig.outputFBO ), "framebuffer" );
-			expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA, "blend" );
-			expect( glIsEnabled( GL_SCISSOR_TEST ), "scissor" );
-			expect( clear[ 0 ] == 0.2f && clear[ 1 ] == 0.3f && clear[ 2 ] == 0.4f && clear[ 3 ] == 0.5f, "clear-colour" );
-			expect( mask[ 0 ] && mask[ 1 ] && mask[ 2 ] && mask[ 3 ], "colour-mask" );
-			for( int u = 0; u < 8; ++u )
-			{
-				GLint bound = 0;
-				glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
-				glGetIntegerv( GL_TEXTURE_BINDING_2D, &bound );
-				expect( bound == 0, "texture-unit" );
-			}
-			glActiveTexture( GL_TEXTURE0 );
+			glBindTexture( GL_TEXTURE_2D, texture );
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_FLOAT, texel );
 		}
-		glDisable( GL_SCISSOR_TEST );
-		glDisable( GL_BLEND );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 colour;\nvoid main() { colour = vec4( 1.0 ); }\n";
+		const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+		glShaderSource( v, 1, &vs, nullptr );
+		glShaderSource( f, 1, &fs, nullptr );
+		glCompileShader( v );
+		glCompileShader( f );
+		program = glCreateProgram();
+		glAttachShader( program, v );
+		glAttachShader( program, f );
+		glLinkProgram( program );
+		glDeleteShader( v );
+		glDeleteShader( f );
+	}
+
+	void Dirty( GLuint drawFBO, int w, int h ) const
+	{
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFBO );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFBO );
+		glViewport( 0, 0, w, h );
+		glBindVertexArray( array );
+		glBindBuffer( GL_ARRAY_BUFFER, buffer );
+		glUseProgram( program );
+		for( int u = 0; u < 8; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ u ] );
+		}
+		glActiveTexture( GL_TEXTURE5 );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
+		glClearColor( 0.2f, 0.3f, 0.4f, 0.5f );
+		glEnable( GL_SCISSOR_TEST );
+		glScissor( 0, 0, w, h );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+	}
+
+	/// What came back different, by name; empty if nothing.
+	std::string Compare( GLuint drawFBO, int w, int h ) const
+	{
+		GLint viewport[ 4 ] = {}, vao = 0, buf = 0, prog = 0, unit = 0, draw = 0, read = 0, src = 0, dst = 0, pack = 0, unpack = 0;
+		GLfloat clear[ 4 ]  = {};
+		GLboolean mask[ 4 ] = {};
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vao );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &buf );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &prog );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &unit );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &draw );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &read );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &src );
+		glGetIntegerv( GL_BLEND_DST_RGB, &dst );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &pack );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpack );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
+		glGetBooleanv( GL_COLOR_WRITEMASK, mask );
+		std::string what;
+		auto expect = [ & ]( bool ok, const std::string& name ) {
+			if( !ok )
+				what += " " + name;
+		};
+		expect( viewport[ 0 ] == 0 && viewport[ 1 ] == 0 && viewport[ 2 ] == w && viewport[ 3 ] == h, "viewport" );
+		expect( vao == static_cast< GLint >( array ), "vertex-array" );
+		expect( buf == static_cast< GLint >( buffer ), "array-buffer" );
+		expect( prog == static_cast< GLint >( program ), "program" );
+		expect( unit == GL_TEXTURE5, "active-unit" );
+		expect( draw == static_cast< GLint >( drawFBO ), "draw-framebuffer" );
+		expect( read == static_cast< GLint >( readFBO ), "read-framebuffer" );
+		expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA, "blend" );
+		expect( glIsEnabled( GL_SCISSOR_TEST ), "scissor" );
+		expect( !glIsEnabled( GL_DEPTH_TEST ) && !glIsEnabled( GL_CULL_FACE ), "depth-or-cull" );
+		expect( clear[ 0 ] == 0.2f && clear[ 1 ] == 0.3f && clear[ 2 ] == 0.4f && clear[ 3 ] == 0.5f, "clear-colour" );
+		expect( mask[ 0 ] && mask[ 1 ] && mask[ 2 ] && mask[ 3 ], "colour-mask" );
+		expect( pack == 2 && unpack == 8, "pixel-alignment" );
+		for( int u = 0; u < 8; ++u )
+		{
+			GLint bound = 0;
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &bound );
+			expect( bound == static_cast< GLint >( textures[ u ] ), "texture-unit-" + std::to_string( u ) );
+		}
+		glActiveTexture( static_cast< GLenum >( unit ) );
+		return what;
+	}
+
+	/// Back to GL's defaults, for whatever runs next in this process.
+	void Release()
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
 		glBindVertexArray( 0 );
 		glBindBuffer( GL_ARRAY_BUFFER, 0 );
-		glDeleteVertexArrays( 1, &hostArray );
-		glDeleteBuffers( 1, &hostBuffer );
-		Check( problems == 0, fmt( "%s, six frames of Three Coils and a Fire: viewport, vertex array, array buffer, program, active unit, framebuffer, "
-		                           "blend, scissor, clear colour, colour mask, eight texture units (%d wrong:%s)",
-		                           over ? "SW Ferro Over" : "SW Ferrofluid", problems, what.empty() ? " none" : what.c_str() ) );
+		glUseProgram( 0 );
+		for( int u = 7; u >= 0; --u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glDisable( GL_BLEND );
+		glDisable( GL_SCISSOR_TEST );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glDeleteTextures( 8, textures );
+		glDeleteFramebuffers( 1, &readFBO );
+		glDeleteBuffers( 1, &buffer );
+		glDeleteVertexArrays( 1, &array );
+		glDeleteProgram( program );
+	}
+};
+
+int runState( const Perturb& )
+{
+	std::printf( "\n=== state: a host's own GL state -- its vertex array and buffer, program, textures on eight units, read framebuffer, "
+	             "active unit, blend, scissor, clear colour and pixel alignment -- comes back as it was handed over, from InitGL, from "
+	             "frames (a repeat included) and from DeInitGL, both plugins\n" );
+	for( bool over : { false, true } )
+	{
+		HostGL host;
+		host.Make();
+		const char* name = over ? "SW Ferro Over" : "SW Ferrofluid";
+		std::string what;
+		{
+			Rig rig( over );
+			//InitGL with the host's state bound: it compiles nine programs and
+			//builds the quad.
+			host.Dirty( 0, 320, 180 );
+			FFGLViewportStruct viewport = {};
+			viewport.width              = 320;
+			viewport.height             = 180;
+			if( rig.plugin.InitGL( &viewport ) != FF_SUCCESS )
+				return 1;
+			const std::string afterInit = host.Compare( 0, 320, 180 );
+			Check( afterInit.empty(), fmt( "%s, InitGL: %s", name, afterInit.empty() ? "everything as it was" : ( "changed:" + afterInit ).c_str() ) );
+			rig.plugin.SetClockScaleForTest( 1.0 );
+			if( !rig.attach( 320, 180, nullptr ) )
+				return 1;
+			rig.Set( PT_MAGNET, static_cast< float >( Magnet::ThreeCoils ) );
+			int problems = 0;
+			for( int frame = 0; frame < 6; ++frame )
+				for( int draw = 0; draw < ( frame == 3 ? 2 : 1 ); ++draw )
+				{
+					rig.Set( PT_FIRE, frame == 1 ? 1.0f : 0.0f );
+					host.Dirty( rig.outputFBO, 320, 180 );
+					rig.plugin.SetTime( frame / 60.0 );
+					if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+						return 1;
+					const std::string got = host.Compare( rig.outputFBO, 320, 180 );
+					if( !got.empty() )
+					{
+						++problems;
+						if( what.find( got ) == std::string::npos )
+							what += got;
+					}
+				}
+			Check( problems == 0, fmt( "%s, six frames of Three Coils, a Fire and a repeat: %d draws wrong%s", name, problems,
+			                           what.empty() ? "" : ( ":" + what ).c_str() ) );
+			host.Dirty( rig.outputFBO, 320, 180 );
+			rig.plugin.DeInitGL();
+			const std::string afterDeInit = host.Compare( rig.outputFBO, 320, 180 );
+			Check( afterDeInit.empty(),
+			       fmt( "%s, DeInitGL: %s", name, afterDeInit.empty() ? "everything as it was" : ( "changed:" + afterDeInit ).c_str() ) );
+			host.Release();
+		}
 	}
 	return Verdict();
 }

@@ -18,7 +18,19 @@ namespace ferrofluid
     returns -- a buffer that would not allocate, a shader that did not compile,
     a sample count of one -- and every one of them has to put the state back.
     Doing that by hand at each `return` is how one of them ends up missing it.
+
+    **Put back as found, not reset to 0** (the fleet's HostGLState): the
+    program, the draw and read framebuffers, the 2D texture on every unit the
+    plugin binds (0 .. kUnitsUsed - 1), and the pixel pack and unpack
+    alignment are saved too. Until 2026-11-29 the passes' `glUseProgram( 0 )`
+    and `unbindTextureUnits` handed a host that kept a program or textures
+    bound zeros instead; and InitGL had no guard at all, so building the quad
+    (ffglex's Scoped* bindings clear to 0 on exit) left the host's vertex array
+    and array buffer at 0 (`fetest --state` binds the host's own first).
 */
+/// The texture units any pass binds: the spikes pass uses four.
+constexpr int kUnitsUsed = 4;
+
 struct SavedGLState
 {
 	GLint viewport[ 4 ];
@@ -36,6 +48,12 @@ struct SavedGLState
 	GLint arrayBuffer;
 	GLint activeTexture;
 	GLboolean colourMask[ 4 ];
+	GLint program;
+	GLint drawFramebuffer;
+	GLint readFramebuffer;
+	GLint units[ kUnitsUsed ];
+	GLint packAlignment;
+	GLint unpackAlignment;
 
 	void Capture()
 	{
@@ -65,6 +83,20 @@ struct SavedGLState
 		//The count pass turns colour writes off; a host that found them off
 		//would draw nothing after us.
 		glGetBooleanv( GL_COLOR_WRITEMASK, colourMask );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		for( int i = 0; i < kUnitsUsed; ++i )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + i ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &units[ i ] );
+		}
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
+		//Everything from here on -- including the texture an allocation binds
+		//while it sizes itself -- lands on a unit saved above, not on whichever
+		//unit the host happened to leave active.
+		glActiveTexture( GL_TEXTURE0 );
 	}
 
 	void Restore() const
@@ -90,6 +122,16 @@ struct SavedGLState
 		//across plugin calls would otherwise find it gone.
 		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
 		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
+		for( int i = 0; i < kUnitsUsed; ++i )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + i ) );
+			glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( units[ i ] ) );
+		}
+		glPixelStorei( GL_PACK_ALIGNMENT, packAlignment );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, unpackAlignment );
 		glActiveTexture( static_cast< GLenum >( activeTexture ) );
 		glColorMask( colourMask[ 0 ], colourMask[ 1 ], colourMask[ 2 ], colourMask[ 3 ] );
 	}

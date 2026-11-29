@@ -142,6 +142,23 @@ public:
 	{
 		substepScale = scale;
 	}
+	/// The --repeats negative control: every draw a frame, as before the guard.
+	void SetRepeatGuardForTest( bool on )
+	{
+		repeatGuard = on;
+	}
+	/// The clock unit the vote settled on: 0 until it has, then 1 (seconds)
+	/// or 0.001 (milliseconds).
+	double ClockScale() const
+	{
+		return clockScale;
+	}
+	/// Draws since the plugin loaded that were the host drawing the same
+	/// instant again (and so re-showed the last frame).
+	unsigned long long RepeatsForTest() const
+	{
+		return repeatsSeen;
+	}
 	/// On the next frame, before any substep: the spectral state is exactly
 	/// this (nx x ny x RGBA floats, ( h_k, v_k ), row 0 first).
 	void LoadStateForTest( const std::vector< float >& rgba )
@@ -377,6 +394,31 @@ private:
 	bool settledJump = false;
 	double fluidTime = 0.0;
 	long long cappedFrames = 0;
+
+	//The same instant drawn again (Ferrofluid.cpp, ProcessOpenGL).
+	double lastDrawRaw = -1.0;
+	int repeatRun      = 0;
+	bool repeatGuard   = true;
+	bool repeatsLogged = false;
+	unsigned long long repeatsSeen = 0;
+
+	/// What the camera's surface (surfaceAndBounds) was last made from, so a
+	/// repeat can re-show it instead of making it again. `stateSerial` moves
+	/// on every write to the spectral state.
+	struct SurfaceKey
+	{
+		unsigned long long state = ~0ull;
+		Key tables;
+		std::array< double, 6 > centres {};
+		int hooks = -1;
+		bool operator==( const SurfaceKey& o ) const
+		{
+			return state == o.state && tables == o.tables && centres == o.centres && hooks == o.hooks;
+		}
+	};
+	unsigned long long stateSerial = 0;
+	SurfaceKey surfaceFor;
+	bool surfaceValid = false;
 
 	//The beat, as SetBeatInfo last said.
 	float bpm = 120.0f, barPhase = 0.0f, lastBarPhase = -1.0f;

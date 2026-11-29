@@ -53,8 +53,11 @@
 #include <functional>
 #include <initializer_list>
 #include <map>
+#include <filesystem>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -393,6 +396,20 @@ struct Rig
 	int frame  = 0;
 	double fps = 60.0;
 	double bpm = 0.0;///< 0: no beat sent
+	/// Draws per frame at the same host time, as Resolume draws an instant for
+	/// its preview, its output and its thumbnails (`--repeat N`).
+	int repeats = 1;
+	/// Seconds each further draw's host time moves by: a repeat that is not
+	/// bit-identical in time, inside the plugin's 0.5 ms repeat window.
+	double repeatJitter = 0.0;
+	/// SetTime in milliseconds, as Resolume sends it, with the unit left to
+	/// the plugin's own vote (`--millis`); `clockOffset` is where the host's
+	/// clock stands at frame 0, in its own unit (Resolume's has been seen at
+	/// ~499 million ms).
+	bool millis        = false;
+	double clockOffset = 0.0;
+	/// Seconds, but the unit left to the plugin's vote as `millis` leaves it.
+	bool vote = false;
 	std::function< void( int ) > beforeFrame;
 
 	ProcessOpenGLStruct process    = {};
@@ -461,7 +478,7 @@ struct Rig
 			std::fprintf( stderr, "InitGL failed -- see ~/Library/Logs/ferrofluid for which shader\n" );
 			return false;
 		}
-		plugin.SetClockScaleForTest( 1.0 );
+		plugin.SetClockScaleForTest( millis || vote ? 0.0 : 1.0 );
 		return attach( w, h, picture );
 	}
 
@@ -495,19 +512,23 @@ struct Rig
 		{
 			if( beforeFrame )
 				beforeFrame( frame );
-			plugin.SetTime( Seconds( frame ) );
-			if( bpm > 0.0 )
-				plugin.SetBeatInfo( static_cast< float >( bpm ), static_cast< float >( std::fmod( Seconds( frame ) * bpm / 240.0, 1.0 ) ) );
-			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int r = 0; r < std::max( repeats, 1 ); ++r )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				const double t = Seconds( frame ) + r * repeatJitter;
+				plugin.SetTime( clockOffset + ( millis ? t * 1000.0 : t ) );
+				if( bpm > 0.0 )
+					plugin.SetBeatInfo( static_cast< float >( bpm ), static_cast< float >( std::fmod( Seconds( frame ) * bpm / 240.0, 1.0 ) ) );
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
+			++frame;
 		}
 		return true;
 	}
@@ -720,11 +741,13 @@ void feedKicks( FerrofluidPlugin& plugin, int frame )
 // keeps the pace); --film N renders N on the harness's card.
 //===========================================================================
 int runPipe( bool over, int width, int height, double fps, double bpm, const std::string& scriptPath, int count, bool readStdin,
-             const std::vector< std::string >& settings, bool kicks )
+             const std::vector< std::string >& settings, bool kicks, int repeats, bool millis )
 {
 	Rig rig( over );
-	rig.fps = fps;
-	rig.bpm = bpm;
+	rig.fps     = fps;
+	rig.bpm     = bpm;
+	rig.repeats = repeats;
+	rig.millis  = millis;
 	if( !rig.Init( width, height ) )
 		return 1;
 	for( const std::string& setting : settings )
@@ -829,6 +852,7 @@ struct Perturb
 	double hyScale    = -1.0;///< the model's Hy forced to this (--hysteresis's and --hexagons' negative: 0)
 	double substepScale = 1.0;///< the planned substep times this (--extremes' negative)
 	bool uncalibrated   = false;///< the pattern engine left at Hy 1, Sa 0.5 (--calibration's negative)
+	bool noRepeatGuard  = false;///< every draw a frame, as before the repeat guard (--repeats' negative)
 };
 
 using CheckFn = int ( * )( const Perturb& );
@@ -852,7 +876,8 @@ int main( int argc, char** argv )
 	double fps = 60.0, bpm = 120.0;
 	std::string mode, scriptPath;
 	int filmFrames = -1;
-	bool sizeGiven = false, kicks = false, over = false;
+	bool sizeGiven = false, kicks = false, over = false, millis = false;
+	int repeats = 1;//--repeat N: every frame drawn N times at the same host time, as Resolume does
 	std::map< int, std::vector< std::string > > later;//--at FRAME "Name=V"
 	std::string clipPath;
 	int debugHooks = 0;//--hooks N: shaders::Hook bits on the plain render, for looking at one stage
@@ -877,6 +902,8 @@ int main( int argc, char** argv )
 			             "  --set \"Name=V\"    set a parameter by its display name (an option by its name). Repeatable.\n"
 			             "  --at N \"Name=V\"  (with --out) set it at frame N instead; an event is released the frame after\n"
 			             "  --kicks           the harness's music in the Audio buffer: a kick every half second\n"
+			             "  --repeat N        draw every frame N times at the same host time, as Resolume does\n"
+			             "  --millis          SetTime in milliseconds, as Resolume sends it, the unit left to the plugin's vote\n"
 			             "  --list            every parameter and its default\n"
 			             "  --pipe            raw RGBA frames in on stdin, out on stdout\n"
 			             "  --film N          N frames, raw RGBA on stdout\n"
@@ -907,6 +934,10 @@ int main( int argc, char** argv )
 			bpm = std::strtod( argv[ ++i ], nullptr );
 		else if( argument == "--kicks" )
 			kicks = true;
+		else if( argument == "--repeat" && hasNext )
+			repeats = std::max( 1, std::atoi( argv[ ++i ] ) );
+		else if( argument == "--millis" )
+			millis = true;
 		else if( argument == "--at" && i + 2 < argc )
 		{
 			const int at = std::atoi( argv[ ++i ] );
@@ -1000,9 +1031,9 @@ int main( int argc, char** argv )
 	if( ran )
 		;
 	else if( mode == "pipe" )
-		result = runPipe( over, width, height, fps, bpm, scriptPath, 0, true, settings, kicks );
+		result = runPipe( over, width, height, fps, bpm, scriptPath, 0, true, settings, kicks, repeats, millis );
 	else if( mode == "film" )
-		result = runPipe( over, width, height, fps, bpm, scriptPath, filmFrames, false, settings, kicks );
+		result = runPipe( over, width, height, fps, bpm, scriptPath, filmFrames, false, settings, kicks, repeats, millis );
 	else if( mode == "negative" )
 		result = runNegative();
 	else if( mode == "bench" )
@@ -1017,8 +1048,10 @@ int main( int argc, char** argv )
 	else
 	{
 		Rig rig( over );
-		rig.fps = fps;
-		rig.bpm = bpm;
+		rig.fps     = fps;
+		rig.bpm     = bpm;
+		rig.repeats = repeats;
+		rig.millis  = millis;
 		Floats clip;
 		if( !clipPath.empty() )
 		{

@@ -156,7 +156,7 @@ float ParamFromPulse( double seconds );
 double CoilSizeFromParam( float value );
 float ParamFromCoilSize( double metres );
 
-/// Coil Spread: the triangle's side, 2 to 30 cm, geometrically. Metres.
+/// Coil Spread: the triangle's side, 2 to 10 cm, geometrically. Metres.
 double SpreadFromParam( float value );
 float ParamFromSpread( double metres );
 
