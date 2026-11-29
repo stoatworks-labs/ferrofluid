@@ -26,6 +26,9 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
 - Set anything by name: `./build/fetest --set "Magnet=Uniform" --set "Bias=0.7"`
   (a standard control takes the host's 0..1; an option takes its name)
 - Press something later: `./build/fetest --at 100 "Fire=1"`; music in the Audio buffer: `--kicks`
+- As Resolume drives it: `--repeat N` (every frame drawn N times at one host time, as its
+  preview, output and thumbnails do), `--millis` (SetTime in milliseconds, the unit left to
+  the plugin's vote). Both work with `--out`, `--film` and `--pipe`
 - Film: `./build/fetest --film 600 --size 1280x720 --script cues | ffmpeg -f rawvideo -pix_fmt rgba -s 1280x720 -r 60 -i - out.mp4`
 - A clip through it: `ffmpeg -i in.mov -vf fps=60 -f rawvideo -pix_fmt rgba - | ./build/fetest --over --pipe --size WxH | ffmpeg …`
 - The summary line of `--out` gives the substeps, the current (in Ic and amps), m, max |h| and the steepest slope.
@@ -50,7 +53,9 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
   universal build with no warnings, both bundles through lipo, plist, ad-hoc signature,
   `oxbow probe` and `selftest`; every GPU check at 1280x720 and 320x180; four of them
   again on Apple's software renderer; `--offline`; `--pipe` for both; the spike table's
-  checks; the negative controls; 17 mutants; the sweep; the bench): 11 to 19 minutes on
+  checks; Repeats (each plugin filmed 90 frames once and with `--repeat 3`, on the defaults and
+  on Onset with `--kicks`, bytes compared); the negative controls; 17 mutants; the sweep; the
+  Arena presets; the bench): 11 to 19 minutes on
   this Mac, more when other builds share it. In a sandboxed Claude session set `TMPDIR`
   to a writable scratch directory, or `glslc.sh` hangs on its heredoc.
 - **No GL** (`--offline` runs these and their negatives): `--coil` (the L/R lag,
@@ -71,12 +76,27 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
   (a spike part-grown is that share of the table's), `--coilspikes` (over a coil,
   tallest on the axis; also reports rolls or hexagons), `--calibration` (no GL: the
   pattern engine's fold and onset height are the solver's).
-- **The rest**: `--audio`, `--resize`, `--state`.
-- The checks can fail: `./build/fetest --negative` (21 wrong models),
-  `tools/mutate.sh` (17 mutants).
+- **The rest**: `--audio` (also: every frame followed by two at dt 0 reads the same),
+  `--resize`, `--state` (a host's own vertex array, buffer, program, eight texture units,
+  read framebuffer, active unit, blend, scissor, clear colour and alignments come back from
+  InitGL, six frames with a repeat, and DeInitGL; six checks). `--mirror` also has a
+  premultiplied keyed clip (+2).
+- **The host's habits** (v0.1.1): `--repeats` (six cases, both plugins: every frame drawn
+  three times = drawn once, float for float, with 0.1 ms jitter and on the music too),
+  `--clock` (four: ms from 499 million and seconds, drawn once and three times; settled by
+  frame 8, no step at the hand-over; paced to the wall, ~2 s), `--diag` (two: the first
+  constructor under 1 ms with nothing on disk; InitGL makes the log folder through a quoted
+  path; run it in its own process).
+- The checks can fail: `./build/fetest --negative` (22 wrong models; the 22nd takes the
+  repeat guard out), `tools/mutate.sh` (17 mutants).
 - No dead controls: `python3 tools/sweep.py` (both plugins; `--bare` drops the
   contexts and lists the controls that need one).
-- Render cost: `./build/fetest --bench`; one transform alone: `--fftbench`.
+- Render cost: `./build/fetest --bench` (also "an instant twice": a repeat's own cost at
+  1080p, both plugins; "Coil Size moving": wall time a frame with the slider still and
+  moving); one transform alone: `--fftbench`.
+- The Arena presets are current: verify.sh's "Arena presets" step runs the kit's
+  `arena_presets.py build . --check` (kit path overridable with `ARENA_PRESETS_KIT`;
+  skipped loudly without the backend checkout).
 - `FETEST_RENDERER=software` runs any of it on Apple's software renderer (slow:
   verify runs only fft, mirror, fresnel and state there).
 - `FETEST_TRACE=1` with `--hysteresis` prints each sweep's amplitudes.
@@ -100,6 +120,24 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
   never run unstable.
 - All host parameters are 0..1 and mapped in `Controls.cpp`; options hold the
   element index; Fire and Settle act on the rising edge.
+- **Repeat draws:** Resolume draws every instant 2+ times at one SetTime. In
+  ProcessOpenGL a draw whose host time moved less than `kRepeatSeconds` (0.0005 s, raw
+  time × the voted scale) is a repeat, for up to `kMaxRepeats` (8) in a row; more is a
+  stopped clock. A repeat skips the clock and its vote, audio, beat, presses, drive and
+  substeps, re-shows the camera's surface unless its `SurfaceKey` changed, and always
+  renders. Anything new that integrates over time goes inside the `!repeated` branch.
+- **A follower that snaps when dt is 0 is corrupted by repeats** (and by the clock's
+  hand-over frame and a stopped clock): in `Audio.cpp` dt 0 moves nothing; only the first,
+  unprimed frame snaps.
+- **`ScopedGLState` (`GLState.h`) wraps InitGL, ProcessOpenGL and DeInitGL**: ffglex's
+  Scoped* bindings reset to 0 on exit, and an allocation binds on whichever unit is
+  active. It puts back, as found, the viewport, framebuffers, program, VAO, array buffer,
+  units 0–3 (`kUnitsUsed`), active unit, colour mask, blend/scissor/depth/cull, clear colour
+  and pack/unpack alignment. A pass that binds a fifth unit must raise `kUnitsUsed`.
+- **The Over's input is premultiplied**: the screen's colour is linearised as it arrives,
+  never scaled by its alpha again.
+- **`updateTables`**: the fluid's table (about 2 ms of CPU) and its log line follow the
+  Fluid (and Magnet, for the log), never Coil Size or Coil Spread.
 - GLSL reserved words (`patch sample input output filter common active half
   layout flat packed`, `noise1`–`noise4`) must not be identifiers; `verify.sh`
   greps for them.
@@ -108,11 +146,10 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
 - `ferrofluid_core` is an OBJECT library: each plugin registers itself from a
   file-scope constructor nothing references.
 - The macOS build must be universal. Check with `lipo`, never the build log.
-- **Provisional hand copies:** `source/StoatworksAbout*.h` (guide = "", no
-  user guide yet) and `ATTRIBUTIONS.md`. Once the project is registered in
-  stoatworks-backend, `sync-about.py` and `sync-attributions.py` generate them;
-  edit them there then.
-- Local only: `~/Projects/resolume/ferrofluid`, no remote, nothing released, not on the website.
+- `source/StoatworksAbout*.h` and `ATTRIBUTIONS.md` are generated by
+  stoatworks-backend's `sync-about.py` and `sync-attributions.py`; edit them there.
+- Public at https://github.com/stoatworks-labs/ferrofluid, released v0.1.0
+  (2026-10-28); v0.1.1 next (the Arena presets and the host fixes).
 
 ## Browser demo
 - `demo/` is the page at https://ferrofluid-demo.stoatworks-labs.com (Cloudflare Worker
@@ -130,18 +167,54 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
   browser demo, has the recipe and the last numbers).
 - The page's clock governor (`hostTimeFor`) is the one thing it does that the plugin
   doesn't; the disclosure on the page and AGENTS.md say so.
+- v0.1.1's repeat guard and fluid-table caching are NOT in the port (a browser never draws
+  an instant twice), and no demo check covers that. The Over's premultiply fix is GLSL, so
+  the page has it.
+- After any edit to the page's text, run `python3 demo/tools/check_shaders.py`.
 - `demo/vendor/` is the shared kit: never edit it, re-vendor from
   `stoatworks-backend/resolume-demo/`.
 
+## Arena presets
+- Six each, all Arena-only (there is no Preset control). SW Ferrofluid
+  (`presets/arena/Sources/SW Ferrofluid/`): Studio Beat (the defaults), Bass Breather, Onset
+  Stabs, Three-Band Trio, Hex Field, Slow Honey. SW Ferro Over
+  (`presets/arena/Video Effects/SW Ferro Over/`): Shatter on the Beat (the defaults), Bass
+  Ripple, Spotlight Coil, Trio Warp, Glass Hexes, Angled Stage. Ledger `FE01`
+  (`arena_presets_embed(ferrofluid_core … FE01)`); both bundles carry all twelve.
+- **`presets/arena.json` is hand-written.** Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`. Commit both:
+  the build only embeds the XML. Choices are by option NAME, looked up in
+  `presets/arena-schema.json`.
+- `keep`: Audio and Threshold (both), Mix and Opacity (the Over). Fire and Settle are events,
+  never stored; the About block is never carried. A control a preset doesn't name is written
+  at its default.
+- Bass Breather, Three-Band Trio, Bass Ripple, Trio Warp (Fire On Off, the bands) and Onset
+  Stabs (Onset) are flat with no audio; Glass Hexes is still by design (Gain 0).
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a
+  running Arena; redo it when a control changes. `check` and `shots` need Arena
+  restarted on the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the
+  kit's `sync.sh`; edit the master. The constructor calls `installBundled`, which
+  writes only inside Arena/Avenue, once per process, and never deletes: keep preset
+  names stable once shipped.
+
 ## Not done yet
-- In Arena on macOS (REST) and Windows (win-lab, v0.1.0's zip: both load and register,
-  the source passes; the Over's picture couldn't be measured, the capture went black for the
-  bare clip too). No host has played it any music.
-- No OpenFX port, no presets.
+- In Arena on macOS (REST: v0.1.0 in 7.28.1, every control without sound live; v0.1.1 in
+  7.29, the twelve presets listed, recalled exactly and drawn as stills, never watched
+  moving) and Windows (win-lab, v0.1.0's zip: both load and register, the source passes; the
+  Over's picture couldn't be measured, the capture went black for the bare clip too).
+  v0.1.1 on Windows: WINDOWS_PENDING. No host has played it any music. v0.1.1's fixes are
+  proven by the harness, not in Resolume.
+- No OpenFX port, no Preset control (the twelve presets are Arena-only).
 
 ## Diagnostics
 
 `source/Diag.{h,cpp}`: log file only, no crash handler (this runs inside Resolume).
+InitGL opens it, never the constructor; the folder is made by mkdir(2), never a shell. The
+one exception: inside Arena/Avenue the first constructor installs the presets, and its
+logger (`presetLog`) opens the log itself. So the constructor touches the disk only inside
+Resolume.
 
     ~/Library/Logs/ferrofluid/ferrofluid.YYYY-MM-DD.log
     %LOCALAPPDATA%\ferrofluid\logs\ferrofluid.YYYY-MM-DD.log

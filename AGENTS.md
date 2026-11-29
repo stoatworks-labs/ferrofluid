@@ -2,6 +2,12 @@
 
 The why. `CLAUDE.md` has the commands; `README.md` the claims and the numbers.
 
+Public at github.com/stoatworks-labs/ferrofluid, released at **v0.1.0** on 2026-10-28.
+**v0.1.1** adds twelve Arena-native presets (*Arena-native presets*, below) and the fixes under
+*Resolume's habits, found for v0.1.1* in the traps. On macOS v0.1.1 has only met Arena 7.29
+through its REST API (the presets listed, recalled and drawn as stills).
+v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The idea
 
 The spec (`specs/SPEC-ferrofluid.md`, 2026-10-15) asked for "a pool of ferrofluid over an
@@ -102,8 +108,10 @@ drawn. So the plugins are the whole chain:
   (Tilt 0) at a Uniform pool, so the clip is broken up across the whole frame.
 - **The Over's screen hangs at Height facing down and shows the clip mirrored**, as a
   teleprompter's monitor does, so a flat pool's reflection reads the right way round. Past
-  the screen's edge is a dark room (black). The clip's light is linearised (sRGB) and scaled
-  by its own alpha.
+  the screen's edge is a dark room (black). The clip's light is linearised (sRGB) as it
+  arrives: a host hands an effect PREMULTIPLIED colour, which is already the clip over the
+  dark room. Until v0.1.1 it was scaled by its alpha again, which darkened a keyed clip's soft
+  edges twice (the traps).
 - **The Over's alpha is mix(clip alpha, 1, Mix).** A wet frame is a picture of a pool, which
   is opaque wherever the clip was transparent; Mix 0 gives the clip back bit for bit,
   alpha included (fetched with `texelFetch`, never filtered).
@@ -135,8 +143,10 @@ drawn. So the plugins are the whole chain:
   nothing with Three Coils. Every pulse goes to all three.
 - **Provisional hand copies**: `source/StoatworksAbout*.h` (guide = "", as graticule did)
   and `ATTRIBUTIONS.md`. The project isn't registered in stoatworks-backend, so
-  `sync-about.py` and `sync-attributions.py` can't generate them yet.
-- **Not built**: an OpenFX port, presets.
+  `sync-about.py` and `sync-attributions.py` can't generate them yet. (Since 2026-10-28 they
+  do: both files are generated now, and edited there, not here.)
+- **Not built**: an OpenFX port, a Preset control. (v0.1.1 adds twelve presets in Resolume's
+  own menu, Arena-only: *Arena-native presets*.)
 
 ## The solved spikes (2026-10-15, second review)
 
@@ -507,6 +517,86 @@ mirror, fresnel and state there and the rest on the GPU.
 150 passes. A uniform-location cache and a cleared (not loaded) target before each pass
 bought little. The bench is in the README.
 
+### Resolume's habits, found for v0.1.1 (2026-11-29)
+
+The first six were real defects, each shown on v0.1.0's code by a check that fails there (the
+slider's, by the bench); the last two are about proving them and about the demo.
+
+**Resolume draws each instant more than once.** Its preview, its output and its thumbnails
+draw two or three times at one SetTime, sometimes a fraction of a millisecond apart. The pool,
+the coil's current and the audio follower are integrated over time, so a repeat must not step
+them. **The fleet's guard is at the top of ProcessOpenGL**: a draw whose host time moved by
+less than `kRepeatSeconds` (0.0005 s: raw host time times the voted clock scale, 1 until it's
+voted) and not backwards is a repeat, for up to `kMaxRepeats` (8) in a row; more is a stopped
+clock, and every draw counts again. A repeat skips the clock and its vote, the audio, the beat,
+the presses (a Fire on a repeat waits for the next frame), the drive and the substeps. It
+re-shows the camera's surface unless something it's made from has changed (`SurfaceKey`: the
+state's serial, which every write to the spectral state moves, the tables' key, the coil
+centres, the hooks), and always renders, with the controls as they are now. `lastDrawRaw` isn't
+moved on a repeat, so a run of them can't creep into looking like a new instant. On the old
+code `--repeats` found 120 of 120 frames different with the repeats 0.1 ms apart, and Onset on
+the music firing 20 pulses against 19; now 0 floats differ in all six cases. Taking the guard
+out (`SetRepeatGuardForTest( false )`) is negative model 22. A repeat at 1080p costs 1.32 ms
+(source) and 3.77 ms (Over) in the bench's "an instant twice" lines, where v0.1.0's, which
+rebuilt the surface, cost 3.65 and 7.57.
+
+**A follower that snaps when dt is 0 is corrupted by repeat draws.** `audio::coefficient`
+returned 1, snap to the target, for any dt ≤ 0, which was meant for the first frame. A repeat
+is dt 0, so on every repeat the normalising peaks fell to the level itself (a band read 1
+whenever it was above the floor, and the coil sat at Bias + Gain through any sound), the
+latched kick was zeroed, and the flux floor fell to 0, so the next frame's onset bar was the
+absolute floor: levels off by up to full scale, 40 onsets against 34 on the harness's music.
+**dt 0 now moves nothing**, and only the first, unprimed frame snaps. The guard keeps repeats
+from the analyser, but a dt of 0 still reaches it on the frame the clock hands over and from a
+stopped clock, so both fixes stay. `--audio`'s new case follows every frame with two at dt 0.
+
+**ffglex's Scoped* bindings reset to 0 on exit, and an allocation binds on whichever texture
+unit the host left active.** So InitGL and DeInitGL need the state guard as well as
+ProcessOpenGL: building the quad in InitGL left the host's vertex array and array buffer at 0,
+and the passes' `glUseProgram( 0 )` and `unbindTextureUnits` handed a host that kept a program
+or textures bound zeros. **`ScopedGLState` (`GLState.h`) now wraps all three** and also puts
+back, as found, the program, both framebuffers, the 2D texture on units 0–3 (`kUnitsUsed`: the
+spikes pass binds four) and the pack and unpack alignment; `Capture()` ends with unit 0 active,
+so an allocation's bind lands on a saved unit. `--state` binds a host's own of all of it first
+(eight units, unit 5 active, its own program and read framebuffer, odd alignments) around
+InitGL, six frames with a Fire and a repeat, and DeInitGL: under v0.1.0, 7 draws in 6 frames
+handed something back wrong.
+
+**The Over's clip is already premultiplied.** `environment()` multiplied the screen's colour
+by its alpha, so every part-transparent pixel of a keyed clip was darkened twice: 102,352 of
+172,800 colour channels wrong on `--mirror`'s new keyed card. Opaque clips were unchanged,
+which is why the old `--mirror`, an opaque noise card, never saw it. The GLSL is spliced into
+the demo, so the page has the fix too.
+
+**A slider in travel rebuilt the fluid's table every frame.** `updateTables` rebuilt
+everything, the fluid's 1024-bisection table (about 2 ms of CPU) and a log line included,
+whenever its key changed, and Coil Size and Coil Spread are in the key. The fluid's table and
+its onset field now rebuild only when the Fluid (or the physics hooks) changes, the log line
+only when the Fluid or the Magnet does; the coil's table still follows the slider. The bench's
+"Coil Size moving" line: +2.80 ms a frame before, +0.20 now.
+
+**`mkdir -p` through `std::system`.** Diag made the log folder through a shell: 3–8 ms, and a
+quote anywhere in the path ended the shell's string, so the folder was never made and nothing
+was logged. It's mkdir(2), one component at a time, now. `--diag` times the process's first
+constructor (20 µs, bound 1 ms, nothing on disk outside Resolume) and makes the folder through
+`O'Brien's "show"`. The log is opened in InitGL, never by the constructor, with one exception:
+inside Arena or Avenue the first constructor installs the bundled presets, and the installer's
+logger (`presetLog`) calls `diag::init` itself so its line isn't lost. So inside Resolume the
+constructor does touch the disk; outside it, it doesn't.
+
+**To show a check failing on the old code, touch the swapped files and wait over a second.**
+The fix was proven by copying v0.1.0's source files into the tree, rebuilding `fetest`, running
+the check, and copying the new ones back. make compares timestamps to the second, so a file
+copied in within the second of the last build looks unchanged and the old code is never built:
+touch each swapped file and sleep more than a second before each rebuild, both ways, then
+`cmp` the restored files against the new ones.
+
+**The demo's frame code has no repeat guard and no table caching.** `demo/plugin.js`'s FRAME
+block ports ProcessOpenGL as it was before v0.1.1. A browser never draws an instant twice, so
+the guard can't arise there, and the page rebuilds the fluid's table while a slider moves. No
+demo check covers either: `check_shaders.py` compares the GLSL and the spike table, not the
+port.
+
 ## Verified, and assumed
 
 Verified (numbers in the README's Status):
@@ -525,6 +615,12 @@ Verified (numbers in the README's Status):
 - the mirror's geometry (`--mirror`) and the Fresnel reflectance (`--fresnel`);
 - the beat, the onset, the raster change, the GL state, the corners (`--beat`, `--audio`,
   `--resize`, `--state`, `--extremes`);
+- the host's habits (v0.1.1): an instant drawn three times is the instant drawn once
+  (`--repeats`, and verify.sh's Repeats step on films); the clock's vote on milliseconds and
+  seconds, with no step where it hands over (`--clock`); a quick constructor and a log through
+  a quoted path (`--diag`); a follower still at dt 0 (`--audio`); a host's own GL state handed
+  back from InitGL, frames and DeInitGL (`--state`); a premultiplied keyed clip in the mirror
+  (`--mirror`);
 - the solved spikes: the solver against Gollwitzer et al.'s measurements and against
   itself at other resolutions, the shipped table against the solver and against its own
   sources byte for byte (`tools/spikes/check.py`, `convergence.py`); at equilibrium a
@@ -563,10 +659,21 @@ Assumed, and said so:
   prediction is double.
 - `--spread`: the outermost spike within λ_c of the prediction, a spike's spacing.
 - `--mirror`: 8-bit equality with Fresnel forced to 1; Mix 0 float-exact (texelFetch).
-  Runs on the software renderer too.
+  Runs on the software renderer too. The keyed clip (v0.1.1) runs at 320 × 180 only, two
+  frames, for the software renderer's sake: 8-bit equality against the clip over black, and
+  at Mix 0.5 no colour channel above its alpha (1e-6).
 - `--fresnel`: each pixel's R/R0 against the exact formula to 2e-4, with the complex
   arithmetic written out (no trig). Runs on the software renderer too.
 - `--audio`: frame-exact; `--resize`: 0 bytes; `--state`: state queries. Raster-independent.
+  `--audio`'s dt-0 case is the analyser alone, on the CPU, to 1e-6.
+- `--repeats` (v0.1.1): float-for-float equality between a rig drawn once and one drawn three
+  times, at 160 × 90; the guard is on host time, not pixels. GPU only.
+- `--clock` (v0.1.1): the plugin's voted unit and its fluid time, not the picture, at 64 × 36.
+  Paced to the wall clock (a frame every sixtieth of a second, as a host is) so the vote sees a
+  host clock running at the wall's rate: about two seconds.
+- `--diag` (v0.1.1): a 1 ms bound on the first constructor, against a shell's several ms; the
+  log folder through a quoted path. It times the process's first `FerrofluidPlugin`, so run
+  it in a process of its own, as verify.sh does.
 - `--extremes`: finite, and the tallest spike under 1.5 times the larger of (1 + Hy/Sa)/k_c
   and the pattern engine's own equilibrium peak at the corner's m (the fitted constants put
   that well above Hy/Sa at the ceiling).
@@ -585,11 +692,12 @@ Assumed, and said so:
   residual, the Gollwitzer bounds argued in the script.
 
 All of the picture checks run at 1280 × 720 and 320 × 180 on this Mac's GPU, and fft,
-mirror, fresnel and state again on Apple's software renderer at 320 × 180.
+mirror, fresnel and state again on Apple's software renderer at 320 × 180. `--repeats`,
+`--clock` and `--diag` run at their own sizes, on the GPU only.
 
 ## The negative controls and mutants
 
-`fetest --negative`: 21 wrong models, each must fail its check.
+`fetest --negative`: 22 wrong models, each must fail its check (21 before v0.1.1).
 
 | check | the wrong model |
 | --- | --- |
@@ -614,6 +722,7 @@ mirror, fresnel and state again on Apple's software renderer at 320 × 180.
 | blend | every spike placed fully grown |
 | coilspikes | every spike given the field on its coil's axis |
 | calibration | the pattern engine left at the old defaults, Hy 1 and Sa 0.5 |
+| repeats | every draw a frame: the repeat guard taken out (v0.1.1) |
 
 `tools/mutate.sh`: 17 one-character mutants, each must fail its named check.
 
@@ -691,8 +800,10 @@ main. What a reader of it must know:
   TableFor; between the FRAME markers, Ferrofluid.cpp's ProcessOpenGL and everything it
   calls. Not ported: Audio.cpp (with silence in the buffer every band level is
   0 / max( 0.02, peak ) = 0 and it never fires, so the page hands the drive exactly that),
-  the clock's seconds-or-milliseconds vote (the page's unit is known), Diag, the test hooks.
-  Nothing in the repo runs the port against the C++.
+  the clock's seconds-or-milliseconds vote (the page's unit is known), Diag, the test hooks,
+  and v0.1.1's repeat guard and fluid-table caching (a browser never draws an instant twice;
+  the traps). The Arena presets aren't on the page either: they're Resolume's menu, not a
+  control. Nothing in the repo runs the port against the C++.
 - **Compared with fetest once, by hand (2026-10-28).** A fresh instance driven in the page
   as `fetest`'s Rig drives the plugin (frame f at f/60 s, `SetBeatInfo( 120, fmod( t 120 /
   240, 1 ) )`, a float framebuffer, quantised as `writePng` does), against
@@ -738,6 +849,51 @@ main. What a reader of it must know:
   100:: record for `ferrofluid-demo` has to exist before the first deploy, and
   `deploy.yml` needs the `CLOUDFLARE_API_TOKEN` secret and `CLOUDFLARE_ACCOUNT_ID` variable.
 
+## Arena-native presets (v0.1.1)
+
+Twelve presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`). SW Ferrofluid, under
+Sources: Studio Beat (the defaults), Bass Breather, Onset Stabs, Three-Band Trio, Hex Field and
+Slow Honey. SW Ferro Over, under Video Effects: Shatter on the Beat (the defaults), Bass Ripple,
+Spotlight Coil, Trio Warp, Glass Hexes and Angled Stage. What each does is in the README. Ledger
+keyed `FE01` (`arena_presets_embed(ferrofluid_core … FE01)`): the core is shared, so both bundles
+carry all twelve, and whichever loads first installs both folders.
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake` compiles that in, so commit
+  both: the build needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's
+  `build . --check` and fails if the XML is stale; it's skipped loudly when the kit is missing
+  (`ARENA_PRESETS_KIT` overrides the path).
+- **Choices are written by option NAME** ("Three Coils", "EMG 909", "Half Beat"), looked up in
+  `presets/arena-schema.json`, never by position; a standard control by the host's 0..1.
+- **`keep` (no preset touches them):** Audio and Threshold in both plugins (which sound to
+  follow and how hard a hit must be are the material's, not the look's), and in the Over Mix and
+  Arena's own Opacity. Fire and Settle are events and never stored; the About block is text and
+  buttons, never carried. Every other control is written, at its default where a preset doesn't
+  name it.
+- **Five need music**: Bass Breather, Three-Band Trio, Bass Ripple and Trio Warp (Fire On Off,
+  driven by the bands) and Onset Stabs (Onset). With no audio they're flat, and in Arena's stills,
+  which had none, they were. Glass Hexes is a still lattice by design (Gain 0). Whether spikes
+  hang on between kicks is the Fluid's fold (EFH1 0.928 I_c, EMG 901 0.976, EMG 909 0.995). A
+  preset with another Fluid flattens the pool on recall: another fluid is another pool.
+- **Each was rendered in `fetest` with `--kicks`**, the harness's music standing in for
+  Resolume's audio, when it was made; none has met real music.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the control list
+  into `presets/arena-schema.json` (redo it when a control changes); `check` and `shots` need
+  Arena restarted on the new build, because it reads the preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process, only inside Arena
+  or Avenue. It replaces only a preset it wrote and the user hasn't edited, and never deletes
+  one, so a renamed or dropped preset stays on users' disks: keep the names stable. A missing
+  group folder is installed again from scratch. `STOATWORKS_ARENA_PRESETS=off` stops it.
+  `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`: fix the master, never here.
+- Names are file names: Arena drops commas from a listed name, and the kit's `build` refuses
+  one.
+- In Arena 7.29 on macOS (2026-11-29) all twelve were listed, recalled exactly (`check`) and
+  drawn as stills (`shots`), never watched moving.
+
 ## Open questions
 
 - **The dynamics between equilibria.** A growing or collapsing spike is the equilibrium
@@ -765,8 +921,11 @@ main. What a reader of it must know:
 - **Finite depth** and the dish's wall: the pool is deep and periodic.
 - **The pool's cost.** About 150 passes a frame; fusing the transform's passes, or fewer
   substeps at low drive, would be the place to start.
-- **Barely seen in a host.** Arena on macOS over REST (every control without sound live)
-  and Windows on llvmpipe (v0.1.0's zip: both load and register, the source passes with 7
-  controls live and 9 inconclusive; the Over unmeasured, as Arena's capture went black for
-  the bare clip too). Not seen: the Over's picture on Windows, Fire On with Arena's transport stopped, how the controls read in the
-  inspector, what the audio does with real music.
+- **Barely seen in a host.** Arena 7.28.1 on macOS over REST (v0.1.0: every control without
+  sound live), Arena 7.29 on macOS over REST (v0.1.1: the twelve presets listed, recalled
+  exactly and drawn as stills) and Windows on llvmpipe (v0.1.0's zip: both load and register,
+  the source passes with 7 controls live and 9 inconclusive; the Over unmeasured, as Arena's
+  capture went black for the bare clip too). v0.1.1 on Windows: WINDOWS_PENDING. Not seen: the
+  Over's picture on Windows, Fire On with Arena's transport stopped, how the controls read in
+  the inspector, what the audio does with real music, and v0.1.1's fixes in Resolume itself
+  (the harness proves them against what Resolume does).

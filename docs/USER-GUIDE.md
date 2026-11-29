@@ -25,27 +25,29 @@ under *Backlight* on a *Black* backdrop, five seconds in. Bottom left, *Three Co
 defaults on a frame of Resolume's own IntoTheGlow_02 clip, 3.1 seconds in. Each panel is a whole
 1280 × 720 frame at half size.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and early days. It has been
-> loaded into **Resolume Arena 7.28.1 on macOS**: both plugins register (`SW Ferrofluid`, `FE01`, a
+> **Before you rely on this:** this is **v0.1.1**, and it's early days. v0.1.0 has been loaded
+> into **Resolume Arena 7.28.1 on macOS**: both plugins register (`SW Ferrofluid`, `FE01`, a
 > source; `SW Ferro Over`, `FE02`, an effect), the controls change Arena's output, all of them but
 > Audio, Band and Threshold, which need sound, and the Over at Mix 0 is bit for bit the clip with
-> the effect bypassed. No sound reached it there.
-> On Windows it has been in **Arena 7.27.1** on software rendering, with no GPU and no sound, from
-> the Windows download itself: both plugins load and register with every parameter as declared,
-> and SW Ferrofluid renders and passes the fleet's Arena checks, with no dead control. SW Ferro
-> Over's picture couldn't be measured there (Arena's capture went black for the bare clip too), so
-> on Windows the Over is untested beyond loading.
+> the effect bypassed. No sound reached it there. v0.1.1 has loaded in **Arena 7.29 on macOS**,
+> where all twelve of its presets were listed and each recalled exactly, through Arena's REST API,
+> and each was drawn there as a still; none was watched moving.
+> On Windows v0.1.0 has been in **Arena 7.27.1** on software rendering, with no GPU and no sound,
+> from the Windows download itself: both plugins load and register with every parameter as
+> declared, and SW Ferrofluid renders and passes the fleet's Arena checks, with no dead control. SW
+> Ferro Over's picture couldn't be measured there (Arena's capture went black for the bare clip
+> too), so on Windows the Over is untested beyond loading. v0.1.1 on Windows: WINDOWS_PENDING.
 >
 > Everything else was measured offline by a harness (`fetest`) that drives the plugins' own class
-> in a headless GL context on an Apple M4 Max, and `tools/verify.sh` passes (20 October 2026), at
-> 1280×720 and 320×180 on the GPU and four of its checks again on Apple's software renderer. Every
-> mode of the surface rings or grows at the Cowley–Rosensweig rate to 1.3e-5 of its height. The flat
-> pool goes unstable between 12.003 and 12.033 A against the theory's 12.018 A, and the harness
+> in a headless GL context on an Apple M4 Max, and `tools/verify.sh` passes (20 October 2026, and
+> again for v0.1.1 on 29 November), at 1280×720 and 320×180 on the GPU and four of its checks
+> again on Apple's software renderer. Every mode of the surface rings or grows at the
+> Cowley–Rosensweig rate to 1.3e-5 of its height. The flat pool goes unstable between 12.003 and 12.033 A against the theory's 12.018 A, and the harness
 > reproduces a published critical field (Mahr and Rehberg's 5.9 kA/m). The settled lattice sits at
 > the critical wavelength, with three peaks 60.7°, 56.1° and 63.2° apart. The spikes jump up at onset
 > and hang on below it down to the model's own fold, to within a sweep step. Each spike's shape is
 > solved offline with the full nonlinear magnetostatics, and the solver matches Gollwitzer et al.'s
-> measured pattern amplitudes to within 1.1%. Twenty-one models broken on purpose and seventeen
+> measured pattern amplitudes to within 1.1%. Twenty-two models broken on purpose and seventeen
 > one-character changes to the shipped code are all caught, and all 20 controls of each plugin that
 > have pixels change the picture.
 >
@@ -67,7 +69,7 @@ defaults on a frame of Resolume's own IntoTheGlow_02 clip, 3.1 seconds in. Each 
 Every download has both plugins in it: **SW Ferrofluid** (a source) and **SW Ferro Over** (an
 effect), as `Ferrofluid.bundle` and `Ferrofluid Over.bundle` on macOS and `Ferrofluid.dll` and
 `Ferrofluid Over.dll` on Windows. Get them from the
-[`v0.1.0` release on GitHub](https://github.com/stoatworks-labs/ferrofluid/releases/tag/v0.1.0)
+[`v0.1.1` release on GitHub](https://github.com/stoatworks-labs/ferrofluid/releases/tag/v0.1.1)
 or the [project page](https://stoatworks-labs.com/software/ferrofluid/), drop both into
 Resolume's effects folder and restart Resolume:
 
@@ -77,7 +79,8 @@ Windows  %USERPROFILE%\Documents\Resolume Arena\Extra Effects\
 ```
 
 Avenue uses the same layout under its own folder name. SW Ferrofluid shows up among the sources and
-SW Ferro Over in the effects browser.
+SW Ferro Over in the effects browser. Their presets need no installing: see *Presets in Resolume's
+preset menu*.
 
 The macOS download is a universal build (Apple silicon and Intel), as a `.dmg` or a `.zip`. It's
 **Developer ID-signed and notarised** by the release pipeline after publication, so the bundles
@@ -235,6 +238,11 @@ passage reads as 1 throughout. Nobody has measured where Resolume's bins sit in 
 level is added to the drive all the time, in every Fire On mode, so with music routed the coil
 follows the band and the pulses ride on top. Band does nothing with *Three Coils*, which follow
 Low, Mid and High one each, or with no audio.
+
+Before v0.1.1, Resolume's repeat draws of each frame (*Time and tempo*) reset those recent peaks,
+so with any sound at all a band read nearly full scale and the coil sat near Bias + Gain, and
+*Onset* fired extra hits or missed some. From v0.1.1 Gain and Onset follow the music. That's
+proven in the harness on its synthetic music; no real music has reached the plugins yet.
 
 **Gain** (0 to 1.5 I_c; default 0.2, at 0.133). How hard the pulses and the music push: a pulse
 adds Gain, the band's level adds Gain times the level. At the default Pulse and Coil Lag a beat
@@ -423,6 +431,10 @@ seen straight down, so the whole frame is pool.
 - **Mix** (0 to 1, default 1) is the whole effect against your clip. At 1 the output is opaque
   wherever your clip was transparent, because a picture of a pool is; at 0 you get your clip back
   bit for bit, alpha included.
+- **A transparent or keyed clip** shows on the screen as it would over black, so its soft edges
+  fade into the dark room. Before v0.1.1 they came out darker than that: Resolume hands an effect
+  its clip with the transparency already applied, and the Over applied it a second time. Opaque
+  clips look the same as before.
 
 At the defaults the first beat breaks the whole picture up and, Bias being inside the loop, it stays
 broken. For a clip that's whole between hits, see *Recipes*.
@@ -480,6 +492,79 @@ over the second, never quite gone.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the panel, has six presets for
+each plugin. Neither plugin has a Preset control of its own, so all twelve are Arena-only.
+
+**SW Ferrofluid**, under Sources:
+
+- **Studio Beat**: the defaults. EFH1 over one 4 cm coil at 0.98 I_c, kicked by 0.2 I_c for
+  150 ms on every beat through the 40 ms coil, seen from 35° under *Rim* on *Studio*. The patch
+  hangs on between beats. Pick it to get back to the out-of-the-box look.
+- **Bass Breather**: Fire On *Off*, so no beats; the coil follows the bass (Band *Low*, Gain 0.5
+  over Bias 0.75 I_c, a quick 20 ms coil). 0.75 is below EFH1's fold, so the spikes rise on the
+  bass and sink when it drops. The 4 cm coil, *Backlight* on *Studio*.
+- **Onset Stabs**: fires on onsets in the music (Fire On *Onset*, Band *Full*, Gain 0.35 I_c,
+  100 ms pulses through a 10 ms coil) from 0.9 I_c. EMG 909 at half its viscosity over a 3 cm
+  coil, whose spikes can't hang on, so each hit is a short stab that falls back. *Strips* on
+  *Studio*, Exposure half a stop up.
+- **Three-Band Trio**: *Three Coils*, 2.5 cm across and 8 cm apart, each following its own band
+  (Gain 0.5 over 0.8 I_c, Fire On *Off*). EFH1, *Neon* on *Studio*, a 15 cm field from 35°.
+- **Hex Field**: EMG 901 in the Helmholtz pair at 1.05 I_c, past onset, so the whole pool stands
+  in hexagons with no beat at all, and each bar swells them (Fire On *Bar*, Gain 0.15 I_c for
+  300 ms through an 80 ms coil, three times the viscosity). *Soft Box* on *Studio*, a 15 cm field
+  from 45°.
+- **Slow Honey**: Fire On *2 Beats*, Gain 0.3 I_c for 500 ms through a 150 ms coil, from 0.95 I_c.
+  EFH1 thirty times as thick over a 6 cm coil, with Noise down to 0.1 mPa; *Window* on *Studio*.
+  Slow swells, every other beat, that hang on.
+
+**SW Ferro Over**, under Video Effects, each with the screen at the default 4 cm:
+
+- **Shatter on the Beat**: the defaults. EFH1 in the Helmholtz pair at 0.98 I_c, kicked by 0.2 I_c
+  for 150 ms on every beat, straight down at a 10 cm field. The first beat breaks the whole clip
+  up and it stays broken. Pick it to get back to the out-of-the-box look.
+- **Bass Ripple**: Fire On *Off*; the pool follows the bass (Band *Low*, Gain 0.4 over 0.8 I_c, a
+  20 ms coil), so the clip breaks up on it and comes back together when it drops. EFH1 in the
+  Helmholtz pair, straight down.
+- **Spotlight Coil**: one 4 cm coil under the middle instead of the pair, kicked by 0.3 I_c for
+  200 ms on every beat from 0.95 I_c. The clip breaks up in a patch in the middle, which hangs on,
+  and stays whole round it. EFH1, straight down.
+- **Trio Warp**: *Three Coils*, 2.5 cm across and 8 cm apart, each following its own band (Gain
+  0.5 over 0.8 I_c, Fire On *Off*): three patches of broken clip, with the low end, the mids and
+  the top. EFH1, straight down at a 15 cm field.
+- **Glass Hexes**: EMG 901 in the Helmholtz pair held past onset at 1.05 I_c, three times the
+  viscosity, Gain 0 and Fire On *Off*: your clip in a still lattice, by design. The music, the
+  beat and **Fire** don't move it.
+- **Angled Stage**: Fire On *Half Beat*, Gain 0.2 I_c for 100 ms through a 20 ms coil, from
+  0.98 I_c. EFH1 in the Helmholtz pair, seen from 20° across a 15 cm field, Exposure half a stop
+  up.
+
+**Five of them need music.** Bass Breather, Three-Band Trio, Bass Ripple and Trio Warp have Fire On
+*Off* and are driven by the music's bands, and Onset Stabs fires on onsets, so with no audio
+reaching the clip all five sit flat, and the Over's two show your clip whole. Arena's stills of
+them on my Mac had no audio, and were flat. Whether spikes hang on between kicks depends on the
+Fluid: they hold down to the fold, 0.928 I_c for EFH1, 0.976 for EMG 901 and 0.995 for EMG 909
+(*Onset, and the spikes hanging on*).
+
+`presets/arena.json`, in the source, has the exact names and values; the sections above say what
+each value does. The presets leave **Audio** and **Threshold** alone, because which sound to
+follow and how hard a hit must be depend on your material, and in SW Ferro Over **Mix** and
+Arena's own Opacity too. **Fire** and **Settle** are buttons, and a preset never stores them. Any
+other control a preset doesn't name goes to its default (Coil Spread in the presets with one coil,
+say). A preset with a different Fluid from the one you're on flattens the pool when you choose
+it, as changing Fluid by hand does.
+
+There's nothing to install. The first time Arena or Avenue loads either plugin, it writes all
+twelve into `Documents/Resolume Arena/Presets/Sources/SW Ferrofluid/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Ferro Over/` (Avenue's own folders in Avenue)
+before Resolume reads them, so they're there on the first launch. Loaded anywhere but Resolume,
+it writes nothing. It only replaces a preset it wrote and you haven't changed: edit one and yours
+stays, delete one and it stays gone. Delete a whole folder to get its presets back, or set the
+environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
+---
+
 ## Time and tempo
 
 The pool's waves have frequencies in hertz, so the plugins run on the host's clock. For the first
@@ -489,6 +574,13 @@ moves the pool on by the host's time since the last, in double precision. A fram
 tenth of a second only passes a tenth of a second, so a stall doesn't arrive as one enormous kick.
 If the host's clock stops, the pool stops where it is, spikes and all. Which of Resolume's clocks
 that is, and whether stopping the transport stops it, I haven't seen.
+
+Resolume draws each frame more than once, for its preview, its output and its thumbnails, at the
+same time. From v0.1.1 only the first draw of a moment moves the pool, the coil and the audio
+analysis; the others show the same frame again, with the controls as they are now. So the pool
+runs at the same speed however often Arena draws it. Before, each extra draw reset the audio
+analysis (see **Band**), and a draw that came a fraction of a millisecond later moved the pool on
+by that much.
 
 The beats come from the host's bar phase, and *A stopped transport is a flat pool* says what happens
 when it doesn't move. Changing the composition's size keeps the pool as it was: the harness checks
@@ -543,6 +635,13 @@ At 30 fps each frame needs twice the substeps, and past about 1.4 I_c the pool c
 it runs slow, by up to a third at the very top of the drive, and says so in the log. Nothing was
 timed inside Resolume, and nothing was timed on Windows.
 
+From v0.1.1 the extra draws Resolume makes of each frame (*Time and tempo*) are cheaper than the
+first: they don't move the pool, and unless something like a Settle or a new Fluid has changed
+the surface they don't rebuild it either. At 1080p, on 29 November 2026, a repeat took 1.32 ms
+after the source's 6.18 ms first draw, and 3.77 ms after the Over's 9.58 ms: about a quarter of
+a frame and under half. Dragging Coil Size or Coil Spread used to add about 2.6 ms to every frame
+of the slider's travel, rebuilding the fluid's table and writing a log line; now it adds 0.2 ms.
+
 ---
 
 ## If it looks wrong
@@ -574,7 +673,24 @@ reached the pool's own edge: turn either down.
 **The same patch is there twice.** Field Width is wide and Tilt is high, and the frame takes in
 more than the pool. Turn one of them down.
 
-**Changing Fluid flattened everything.** It does: each fluid is its own pool.
+**Changing Fluid flattened everything.** It does: each fluid is its own pool. So does choosing a
+preset with a different Fluid.
+
+**A preset sits flat.** Bass Breather, Three-Band Trio, Bass Ripple, Trio Warp and Onset Stabs need
+music routed to the clip (*Presets in Resolume's preset menu*). With no audio they do nothing, which
+is right.
+
+**With music routed, the coil sits near full drive, or Onset fires on everything.** From v0.1.1 it
+shouldn't: Resolume's repeat draws used to reset the audio analysis (see **Band**). If you still
+see it, it's a bug worth reporting, with the host and version.
+
+**Resolume slows down while you drag Coil Size or Coil Spread.** From v0.1.1 it shouldn't: each
+frame of the slider's travel used to cost about 2.6 ms more and write a line to the log.
+
+**Something else in Resolume draws wrongly once these are loaded.** From v0.1.1 it shouldn't: both
+plugins hand Resolume's graphics state back exactly as they found it, when they load and unload as
+well as every frame. Before, loading one left two of Resolume's bindings cleared. If you see it,
+it's a bug worth reporting.
 
 **The Over is mostly black.** The spikes are throwing the clip away from the camera, which is what
 they do. Lower Height, lower the drive, or turn Exposure up. If it's the top of the frame that's
@@ -595,16 +711,21 @@ Windows  %LOCALAPPDATA%\ferrofluid\logs\ferrofluid.YYYY-MM-DD.log
 ```
 
 It records the GL vendor, renderer and version at load, which shader failed if one did, whether the
-pool's buffers couldn't be allocated, each fluid's critical wavelength and current, and when the
-pool falls behind real time.
+pool's buffers couldn't be allocated, each fluid's critical wavelength and current (once each time
+the Fluid or Magnet changes), and when the pool falls behind real time. From v0.1.1 it also notes,
+once, that the host draws a moment more than once, and inside Resolume what the preset installer
+did. The folder is made without a shell, so a quote in your user folder's name no longer stops the
+log being written.
 
 ---
 
 ## Known limits
 
-- **Barely in Resolume yet**: Arena 7.28.1 on macOS with no sound, and Arena 7.27.1 on Windows on
-  software rendering, where the source passed and the Over's picture couldn't be measured. For
-  what was checked, see the box at the top.
+- **Barely in Resolume yet**: v0.1.0 in Arena 7.28.1 on macOS with no sound, v0.1.1 in Arena 7.29
+  on macOS only through its REST API (the presets listed, recalled and drawn as stills), and
+  v0.1.0 in Arena 7.27.1 on Windows on software rendering, where the source passed and the Over's
+  picture couldn't be measured. v0.1.1 on Windows: WINDOWS_PENDING. The v0.1.1 fixes are proven by
+  the harness, not in Resolume. For what was checked, see the box at the top.
 - **No real audio** has reached it, only the harness's synthetic kicks, and nobody has measured what
   Resolume's FFT bins hold, so Band and Threshold are untested against music.
 - **Where the spikes stand and how far they've grown is a chosen model.** The shape of each spike
@@ -631,7 +752,7 @@ pool falls behind real time.
   and the coils' hardware (plausible, not anyone's real rig).
 - **Only ever measured on an Apple M4 Max** and Apple's software renderer, although the macOS build has
   an Intel slice.
-- **No presets and no OpenFX version.**
+- **No Preset control**: the twelve presets are only in Resolume's own menu. **No OpenFX version.**
 - **There is a browser demo** at
   [ferrofluid-demo.stoatworks-labs.com](https://ferrofluid-demo.stoatworks-labs.com/). It's a port to
   a web page, not the plugin itself, and it has no audio.
