@@ -52,15 +52,15 @@ frame.rgba --set "Fire On=Off" --set "Bias=0.7" --frames 420`).</sub>
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/ferrofluid/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/ferrofluid/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`ferrofluid-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/ferrofluid/releases/download/v0.1.0/ferrofluid-0.1.0-macos-universal.dmg) | 724 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`ferrofluid-macos-universal.zip`](https://github.com/stoatworks-labs/ferrofluid/releases/latest/download/ferrofluid-macos-universal.zip) | 661 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`ferrofluid-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/ferrofluid/releases/download/v0.1.1/ferrofluid-0.1.1-macos-universal.dmg) | 814 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`ferrofluid-macos-universal.zip`](https://github.com/stoatworks-labs/ferrofluid/releases/latest/download/ferrofluid-macos-universal.zip) | 734 KB |
 
 </details>
 
@@ -69,8 +69,8 @@ frame.rgba --set "Fire On=Off" --set "Bias=0.7" --frames 420`).</sub>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`ferrofluid-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/ferrofluid/releases/download/v0.1.0/ferrofluid-0.1.0-windows-x86_64-setup.exe) | 292 KB |
-| x64 · .zip archive | [`ferrofluid-windows-x86_64.zip`](https://github.com/stoatworks-labs/ferrofluid/releases/latest/download/ferrofluid-windows-x86_64.zip) | 363 KB |
+| x64 · .exe installer | [`ferrofluid-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/ferrofluid/releases/download/v0.1.1/ferrofluid-0.1.1-windows-x86_64-setup.exe) | 345 KB |
+| x64 · .zip archive | [`ferrofluid-windows-x86_64.zip`](https://github.com/stoatworks-labs/ferrofluid/releases/latest/download/ferrofluid-windows-x86_64.zip) | 419 KB |
 
 </details>
 
