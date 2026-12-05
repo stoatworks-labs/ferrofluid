@@ -204,7 +204,7 @@ spikes (`tools/spikes/`, `source/SpikeTable.cpp`, the spikes/deposit/combine pas
   7.29, the twelve presets listed, recalled exactly and drawn as stills, never watched
   moving) and Windows (win-lab, v0.1.0's zip: both load and register, the source passes; the
   Over's picture couldn't be measured, the capture went black for the bare clip too).
-  v0.1.1 on Windows: WINDOWS_PENDING. No host has played it any music. v0.1.1's fixes are
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only. No host has played it any music. v0.1.1's fixes are
   proven by the harness, not in Resolume.
 - No OpenFX port, no Preset control (the twelve presets are Arena-only).
 

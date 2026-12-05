@@ -7,7 +7,7 @@
 > twelve presets over its REST API. v0.1.0 was in **Arena 7.27.1 on Windows** on software
 > rendering, where both load and register with every parameter as declared and the source passes
 > the fleet's Arena checks (the Over's picture couldn't be measured there).
-> v0.1.1 on Windows: WINDOWS_PENDING.
+> v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only.
 > What's measured is measured by an offline harness that drives the real plugin class in a
 > headless GL context on a synthetic clock, on this Mac's GPU at two rasters, and reads the
 > pool back out of the plugin's own state and pixels. Every mode of the surface rings or grows
@@ -357,7 +357,7 @@ class in a headless CGL context, plus an `oxbow` load. Since then it has been in
   run says nothing either way about the Over's picture on Windows. The pool's 150 passes a
   frame ran Arena at about 0.1 fps there, so it says nothing about speed either. A build of
   20 October's code loaded, registered and rendered the same way.
-  v0.1.1 on Windows: WINDOWS_PENDING.
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only.
 
 No sound reached it in any of them, so Audio, Band and Threshold haven't been tried with real
 music, and I haven't seen how Fire On behaves with Arena's transport stopped. v0.1.1's fixes

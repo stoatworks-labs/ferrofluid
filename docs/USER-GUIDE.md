@@ -36,7 +36,7 @@ defaults on a frame of Resolume's own IntoTheGlow_02 clip, 3.1 seconds in. Each 
 > from the Windows download itself: both plugins load and register with every parameter as
 > declared, and SW Ferrofluid renders and passes the fleet's Arena checks, with no dead control. SW
 > Ferro Over's picture couldn't be measured there (Arena's capture went black for the bare clip
-> too), so on Windows the Over is untested beyond loading. v0.1.1 on Windows: WINDOWS_PENDING.
+> too), so on Windows the Over is untested beyond loading. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only.
 >
 > Everything else was measured offline by a harness (`fetest`) that drives the plugins' own class
 > in a headless GL context on an Apple M4 Max, and `tools/verify.sh` passes (20 October 2026, and
@@ -724,7 +724,7 @@ log being written.
 - **Barely in Resolume yet**: v0.1.0 in Arena 7.28.1 on macOS with no sound, v0.1.1 in Arena 7.29
   on macOS only through its REST API (the presets listed, recalled and drawn as stills), and
   v0.1.0 in Arena 7.27.1 on Windows on software rendering, where the source passed and the Over's
-  picture couldn't be measured. v0.1.1 on Windows: WINDOWS_PENDING. The v0.1.1 fixes are proven by
+  picture couldn't be measured. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only. The v0.1.1 fixes are proven by
   the harness, not in Resolume. For what was checked, see the box at the top.
 - **No real audio** has reached it, only the harness's synthetic kicks, and nobody has measured what
   Resolume's FFT bins hold, so Band and Threshold are untested against music.

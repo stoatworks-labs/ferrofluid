@@ -6,7 +6,7 @@ Public at github.com/stoatworks-labs/ferrofluid, released at **v0.1.0** on 2026-
 **v0.1.1** adds twelve Arena-native presets (*Arena-native presets*, below) and the fixes under
 *Resolume's habits, found for v0.1.1* in the traps. On macOS v0.1.1 has only met Arena 7.29
 through its REST API (the presets listed, recalled and drawn as stills).
-v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only.
 
 ## The idea
 
@@ -925,7 +925,7 @@ carry all twelve, and whichever loads first installs both folders.
   sound live), Arena 7.29 on macOS over REST (v0.1.1: the twelve presets listed, recalled
   exactly and drawn as stills) and Windows on llvmpipe (v0.1.0's zip: both load and register,
   the source passes with 7 controls live and 9 inconclusive; the Over unmeasured, as Arena's
-  capture went black for the bare clip too). v0.1.1 on Windows: WINDOWS_PENDING. Not seen: the
+  capture went black for the bare clip too). v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins from the CI build with every control as declared, and the gate passed 15 checks and failed none (2 skipped: win-lab has no sound device); the preset check didn't finish there, because Arena on that software renderer stops answering its REST API under Ferrofluid's load (no crash was recorded), so the presets are proven on macOS only. Not seen: the
   Over's picture on Windows, Fire On with Arena's transport stopped, how the controls read in
   the inspector, what the audio does with real music, and v0.1.1's fixes in Resolume itself
   (the harness proves them against what Resolume does).
